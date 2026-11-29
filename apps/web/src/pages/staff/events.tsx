@@ -1,93 +1,162 @@
+import { CalendarDays, MapPin, ScanLine } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { Calendar, MapPin, QrCode, Users } from 'lucide-react';
-import { useStaffEvents } from '@/lib/queries';
-import { useDocumentTitle } from '@/lib/hooks';
-import { formatEventWhen } from '@/lib/format';
 import { EmptyState, ErrorState, LoadingState } from '@/components/common/states';
-import { EventStatusBadge } from '@/components/common/status-badge';
+import { EventStatusBadge, ToneBadge } from '@/components/common/status-badge';
+import { Button } from '@/components/ui/button';
+import { Progress } from '@/components/ui/progress';
+import { dateParts, formatEventWhen, formatNumber, formatTimeZoneLabel } from '@/lib/format';
+import { useDocumentTitle } from '@/lib/hooks';
+import type { StaffEvent } from '@/lib/models';
+import { useStaffEvents } from '@/lib/queries';
+import { Metric, WorkspaceHeading } from '@/pages/workspace/workspace-components';
+
+const accessLabels: Record<StaffEvent['accessRole'], string> = {
+  CHECK_IN: 'Staf check-in',
+  MANAGER: 'Manajer event',
+  OWNER: 'Pengelola event',
+};
+
+function eventPriority(event: StaffEvent, now: number) {
+  if (event.status !== 'PUBLISHED' || Date.parse(event.endsAt) < now) return 2;
+  return Date.parse(event.startsAt) <= now ? 0 : 1;
+}
 
 export function StaffEventsPage() {
-  useDocumentTitle('Tugas Check-In');
+  useDocumentTitle('Dashboard Check-in');
   const eventsQuery = useStaffEvents();
   const events = eventsQuery.data?.events ?? [];
+  const now = Date.now();
+  const sortedEvents = [...events].sort((a, b) => {
+    const aPriority = eventPriority(a, now);
+    const bPriority = eventPriority(b, now);
+    return (
+      aPriority - bPriority ||
+      (aPriority === 2 ? Date.parse(b.startsAt) - Date.parse(a.startsAt) : 0)
+    );
+  });
+  const totals = events.reduce(
+    (sum, { ticketCounts }) => ({
+      checkedIn: sum.checkedIn + ticketCounts.checkedIn,
+      remaining: sum.remaining + ticketCounts.valid,
+    }),
+    { checkedIn: 0, remaining: 0 },
+  );
 
   return (
-    <main className="container max-w-4xl py-8 sm:py-12">
-      <div className="border-b border-warm-border pb-6">
-        <p className="text-xs font-medium uppercase tracking-[0.16em] text-olive">Event Staff Portal</p>
-        <h1 className="mt-2 font-display text-3xl font-semibold tracking-tightest sm:text-4xl">
-          Penugasan Scanner & Check-In
-        </h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Pilih acara yang ditugaskan kepadamu untuk membuka scanner QR dan validasi kehadiran di lokasi
-        </p>
-      </div>
+    <div className="mx-auto max-w-6xl space-y-6">
+      <WorkspaceHeading
+        title="Dashboard Check-in"
+        description="Pilih event untuk membuka scanner dan memantau kehadiran di pintu masuk."
+      />
 
-      <div className="mt-8">
-        {eventsQuery.isLoading ? (
-          <LoadingState rows={3} label="Memuat acara tugas" />
-        ) : eventsQuery.isError ? (
-          <ErrorState error={eventsQuery.error} onRetry={() => void eventsQuery.refetch()} />
-        ) : events.length === 0 ? (
-          <EmptyState
-            title="Tidak ada penugasan aktif"
-            description="Kamu belum ditugaskan sebagai petugas check-in untuk acara apapun. Hubungi organizer acaramu untuk menambahkan emailmu ke daftar staf."
-          />
-        ) : (
-          <div className="grid gap-4 sm:grid-cols-2">
-            {events.map((event) => (
-              <article
-                key={event.id}
-                className="flex flex-col justify-between rounded-md border border-warm-border bg-card p-5 transition-shadow hover:shadow-sm"
-              >
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="rounded bg-warm-muted px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-ink">
-                      Peran: {event.accessRole}
-                    </span>
-                    <EventStatusBadge status={event.status} />
-                  </div>
-
-                  <div>
-                    <p className="text-xs font-medium uppercase tracking-wider text-olive">
-                      {event.organizer?.organizationName ?? 'Penyelenggara'}
-                    </p>
-                    <h2 className="mt-1 text-lg font-semibold text-ink">{event.title}</h2>
-                  </div>
-
-                  <div className="space-y-1.5 text-xs text-muted-foreground">
-                    <p className="flex items-center gap-1.5">
-                      <Calendar className="h-3.5 w-3.5 text-ink/70" aria-hidden />
-                      {formatEventWhen(event.startsAt, event.endsAt, event.timezone)}
-                    </p>
-                    <p className="flex items-center gap-1.5">
-                      <MapPin className="h-3.5 w-3.5 text-ink/70" aria-hidden />
-                      {event.city ? `${event.venueName ?? ''}, ${event.city}` : 'Acara Online'}
-                    </p>
-                    <p className="flex items-center gap-1.5">
-                      <Users className="h-3.5 w-3.5 text-ink/70" aria-hidden />
-                      <span>
-                        Hadir: <strong>{event.ticketCounts?.checkedIn ?? 0}</strong> /{' '}
-                        {event.ticketCounts?.valid ?? 0} tiket
-                      </span>
-                    </p>
-                  </div>
-                </div>
-
-                <div className="mt-6 border-t border-warm-border pt-4">
-                  <Link
-                    to={`/staff/events/${event.id}/check-in`}
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-brick px-4 py-2.5 text-sm font-medium text-paper shadow-sm transition-colors hover:bg-brick/90"
-                  >
-                    <QrCode className="h-4 w-4" aria-hidden />
-                    Buka Scanner Pintu
-                  </Link>
-                </div>
-              </article>
-            ))}
+      {eventsQuery.isLoading ? (
+        <LoadingState rows={3} label="Memuat penugasan check-in" />
+      ) : eventsQuery.isError ? (
+        <ErrorState error={eventsQuery.error} onRetry={() => void eventsQuery.refetch()} />
+      ) : events.length === 0 ? (
+        <EmptyState
+          title="Belum ada penugasan check-in"
+          description="Hubungi penyelenggara untuk menambahkan akunmu sebagai staf event."
+        />
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
+            <div className="col-span-2 sm:col-span-1">
+              <Metric label="Event tersedia" value={formatNumber(events.length)} />
+            </div>
+            <Metric label="Sudah check-in" value={formatNumber(totals.checkedIn)} />
+            <Metric label="Belum check-in" value={formatNumber(totals.remaining)} />
           </div>
-        )}
+
+          <section aria-labelledby="staff-events-title">
+            <h2 id="staff-events-title" className="mb-3 text-lg font-semibold text-slate-900">
+              Daftar event
+            </h2>
+            <ul className="workspace-surface divide-y divide-slate-200">
+              {sortedEvents.map((event) => (
+                <li key={event.id}>
+                  <StaffEventRow event={event} inProgress={eventPriority(event, now) === 0} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        </>
+      )}
+    </div>
+  );
+}
+
+function StaffEventRow({ event, inProgress }: { event: StaffEvent; inProgress: boolean }) {
+  const date = dateParts(event.startsAt, event.timezone);
+  const location = [event.venueName, event.city].filter(Boolean).join(', ');
+  const { checkedIn, valid } = event.ticketCounts;
+  const issued = checkedIn + valid;
+  const percent = issued ? Math.round((checkedIn / issued) * 100) : 0;
+
+  return (
+    <article className="grid items-center gap-x-6 gap-y-4 p-4 sm:p-5 xl:grid-cols-[minmax(0,1fr)_minmax(10rem,13rem)_auto]">
+      <div className="flex min-w-0 items-start gap-4">
+        <div
+          className="flex w-14 shrink-0 flex-col items-center justify-center rounded-lg bg-blue-50 py-2 text-blue-800"
+          aria-hidden
+        >
+          <span className="text-xl font-semibold leading-6 tabular-nums">{date.day}</span>
+          <span className="text-xs font-medium">{date.month}</span>
+        </div>
+        <div className="min-w-0">
+          <h3 className="break-words text-base font-semibold text-slate-950">{event.title}</h3>
+          <p className="mt-0.5 break-words text-sm text-slate-600">
+            {event.organizer.organizationName}
+          </p>
+          <div className="mt-2 space-y-1 text-sm text-slate-600">
+            <p className="flex items-start gap-2">
+              <CalendarDays className="mt-0.5 size-4 shrink-0" aria-hidden />
+              <span>
+                {formatEventWhen(event.startsAt, event.endsAt, event.timezone)}{' '}
+                {formatTimeZoneLabel(event.timezone)}
+              </span>
+            </p>
+            {location ? (
+              <p className="flex items-start gap-2">
+                <MapPin className="mt-0.5 size-4 shrink-0" aria-hidden />
+                <span className="min-w-0 break-words">{location}</span>
+              </p>
+            ) : null}
+          </div>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            {inProgress ? (
+              <ToneBadge tone="info">Sedang berlangsung</ToneBadge>
+            ) : (
+              <EventStatusBadge status={event.status} />
+            )}
+            <span className="text-xs text-slate-600">{accessLabels[event.accessRole]}</span>
+          </div>
+        </div>
       </div>
-    </main>
+
+      <div className="space-y-2">
+        <p className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-sm text-slate-600">
+          <span>Kehadiran</span>
+          <span className="font-medium tabular-nums text-slate-900">
+            {formatNumber(checkedIn)} / {formatNumber(issued)}
+          </span>
+        </p>
+        <Progress
+          value={percent}
+          className="h-1.5 bg-slate-100"
+          aria-label={`Kehadiran ${event.title}`}
+        />
+      </div>
+
+      <Button asChild className="w-full xl:w-auto">
+        <Link
+          to={`/staff/events/${event.id}/check-in`}
+          aria-label={`Buka scanner untuk ${event.title}`}
+        >
+          <ScanLine aria-hidden />
+          Buka scanner
+        </Link>
+      </Button>
+    </article>
   );
 }

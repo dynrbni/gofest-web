@@ -104,6 +104,7 @@ const EventCheckInSummaryPage = lazyPage(() =>
 const OrganizerSettingsPage = lazyPage(() =>
   import('@/pages/organizer/settings').then((m) => m.OrganizerSettingsPage),
 );
+const StaffLayout = lazyPage(() => import('@/pages/staff/staff-layout').then((m) => m.StaffLayout));
 const StaffEventsPage = lazyPage(() =>
   import('@/pages/staff/events').then((m) => m.StaffEventsPage),
 );
@@ -360,10 +361,11 @@ export const router = createBrowserRouter([
         path: '/staff',
         element: (
           <RequireAuth roles={['STAFF', 'ORGANIZER', 'CREATOR', 'ADMIN', 'SUPERADMIN']}>
-            <PublicLayout />
+            <StaffLayout />
           </RequireAuth>
         ),
         children: [
+          { index: true, element: <Navigate to="events" replace /> },
           { path: 'events', element: <StaffEventsPage /> },
           { path: 'events/:id/check-in', element: <StaffCheckInScannerPage /> },
         ],

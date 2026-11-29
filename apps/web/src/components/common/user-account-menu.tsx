@@ -27,7 +27,9 @@ export function UserAccountMenu() {
         ? '/admin/dashboard'
         : user?.roles.includes('CREATOR') || user?.roles.includes('ORGANIZER')
           ? '/creator/dashboard'
-          : '/account',
+          : user?.roles.includes('STAFF')
+            ? '/staff/events'
+            : '/account',
       label: 'Dashboard',
       icon: House,
     },

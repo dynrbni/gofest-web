@@ -42,11 +42,13 @@ export function WorkspaceLayout({
   title,
   nav,
   children,
+  variant,
 }: {
   workspace: string;
   title: string;
   nav: WorkspaceNavItem[];
   children?: ReactNode;
+  variant?: 'staff';
 }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
@@ -57,8 +59,10 @@ export function WorkspaceLayout({
   const [search, setSearch] = useState('');
   const creator =
     location.pathname.startsWith('/creator') || location.pathname.startsWith('/organizer');
-  const logoVariant = creator ? 'creator' : 'admin';
-  const base = creator ? '/creator' : '/admin';
+  const staff = variant === 'staff';
+  const logoVariant = staff ? 'default' : creator ? 'creator' : 'admin';
+  const base = staff ? null : creator ? '/creator' : '/admin';
+  const profilePath = `${base ?? ''}/account/profile`;
   const notifications = useWorkspaceNotifications(base);
 
   const currentCategory =
@@ -67,6 +71,7 @@ export function WorkspaceLayout({
 
   useEffect(() => {
     if (
+      base &&
       currentCategory &&
       notifications.data?.unreadByCategory &&
       (notifications.data.unreadByCategory[currentCategory] ?? 0) > 0
@@ -91,7 +96,7 @@ export function WorkspaceLayout({
       <nav className="space-y-5" aria-label={`Navigasi ${workspace}`}>
         {groups.map((group) => (
           <div key={group}>
-            {!compact ? (
+            {!compact && !staff ? (
               <button
                 type="button"
                 className="mb-2 flex min-h-8 w-full items-center justify-between rounded px-3 text-left text-[11px] font-medium text-slate-500 whitespace-nowrap overflow-hidden focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600"
@@ -225,7 +230,7 @@ export function WorkspaceLayout({
           </div>
           <div className="shrink-0 border-t border-slate-200 p-3.5 transition-all duration-300">
             <Link
-              to={`${base}/account/profile`}
+              to={profilePath}
               className={cn(
                 'flex min-h-11 items-center gap-3 text-sm rounded-lg hover:bg-slate-50 transition-all duration-150',
                 !collapsed && 'hover:translate-x-1',
@@ -252,13 +257,26 @@ export function WorkspaceLayout({
           </div>
         </aside>
         <div className="min-w-0 flex-1">
-          <header className="sticky top-0 z-30 flex min-h-[76px] flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3 sm:px-6 lg:px-8">
-            <div className="flex min-w-0 items-center gap-3">
+          <header
+            className={cn(
+              'sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 sm:px-6 lg:px-8',
+              staff ? 'min-h-16 py-2 sm:min-h-[76px]' : 'min-h-[76px] py-3',
+            )}
+          >
+            <div
+              className={cn(
+                'flex min-w-0 items-center',
+                staff ? 'gap-2 min-[360px]:gap-3' : 'gap-3',
+              )}
+            >
               <Sheet open={open} onOpenChange={setOpen}>
                 <SheetTrigger asChild>
                   <button
                     aria-label="Buka navigasi workspace"
-                    className="flex size-11 items-center justify-center rounded-lg border border-slate-200 lg:hidden"
+                    className={cn(
+                      'flex size-11 items-center justify-center rounded-lg border border-slate-200 lg:hidden',
+                      staff && 'shrink-0',
+                    )}
                   >
                     <Menu className="size-5" aria-hidden />
                   </button>
@@ -274,7 +292,10 @@ export function WorkspaceLayout({
                   <div className="mt-6">{navigation(false)}</div>
                 </SheetContent>
               </Sheet>
-              <Logo variant={logoVariant} className="lg:hidden" />
+              <Logo
+                variant={logoVariant}
+                className={cn('lg:hidden', staff && 'max-[359px]:[&_img]:h-7')}
+              />
               <div className="hidden min-w-0 sm:block">
                 <p className="text-xs text-slate-500">{workspace}</p>
                 <p className="mt-1 truncate text-sm font-medium text-slate-900">
@@ -282,9 +303,14 @@ export function WorkspaceLayout({
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-2 sm:gap-4">
+            <div
+              className={cn(
+                'flex items-center sm:gap-4',
+                staff ? 'gap-1 min-[360px]:gap-2' : 'gap-2',
+              )}
+            >
               <Link
-                to={`${base}/account/profile`}
+                to={profilePath}
                 aria-label="Profil akun"
                 className="flex size-11 items-center justify-center rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600"
               >
@@ -294,7 +320,7 @@ export function WorkspaceLayout({
                   className="size-8"
                 />
               </Link>
-              {!creator ? (
+              {base === '/admin' ? (
                 <form onSubmit={submitSearch} className="relative hidden xl:block">
                   <label htmlFor="workspace-search" className="sr-only">
                     Cari order ID
@@ -312,23 +338,27 @@ export function WorkspaceLayout({
                   </button>
                 </form>
               ) : null}
-              <Link
-                to={`${base}/notifications`}
-                className="relative flex size-11 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-50"
-                aria-label={`Notifikasi${notifications.data?.unread ? `, ${notifications.data.unread} belum dibaca` : ''}`}
-              >
-                <Bell className="size-5" aria-hidden />
-                {notifications.data?.unread ? (
-                  <UnreadBadge count={notifications.data.unread} compact />
-                ) : null}
-              </Link>
-              <Link
-                to="/"
-                className="hidden min-h-11 items-center gap-1 text-xs font-medium text-slate-600 sm:flex"
-              >
-                Marketplace
-                <ArrowUpRight className="size-3.5" aria-hidden />
-              </Link>
+              {base ? (
+                <>
+                  <Link
+                    to={`${base}/notifications`}
+                    className="relative flex size-11 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-50"
+                    aria-label={`Notifikasi${notifications.data?.unread ? `, ${notifications.data.unread} belum dibaca` : ''}`}
+                  >
+                    <Bell className="size-5" aria-hidden />
+                    {notifications.data?.unread ? (
+                      <UnreadBadge count={notifications.data.unread} compact />
+                    ) : null}
+                  </Link>
+                  <Link
+                    to="/"
+                    className="hidden min-h-11 items-center gap-1 text-xs font-medium text-slate-600 sm:flex"
+                  >
+                    Marketplace
+                    <ArrowUpRight className="size-3.5" aria-hidden />
+                  </Link>
+                </>
+              ) : null}
               <button
                 type="button"
                 onClick={() => {
@@ -345,7 +375,10 @@ export function WorkspaceLayout({
           <main
             id="workspace-content"
             tabIndex={-1}
-            className="workspace-content mx-auto min-w-0 max-w-[1680px] px-4 py-7 focus:outline-none sm:px-6 lg:px-8 lg:py-8"
+            className={cn(
+              'workspace-content mx-auto min-w-0 max-w-[1680px] px-4 focus:outline-none sm:px-6 lg:px-8 lg:py-8',
+              staff ? 'py-4 sm:py-7' : 'py-7',
+            )}
           >
             <RouteContent>{children}</RouteContent>
           </main>

@@ -23,12 +23,12 @@ export const notificationPollInterval = Number.isFinite(configuredInterval)
   ? Math.max(10_000, configuredInterval)
   : 30_000;
 
-export function useWorkspaceNotifications(apiBase: string, page = 1, limit = 20) {
+export function useWorkspaceNotifications(apiBase: string | null, page = 1, limit = 20) {
   const { user } = useAuth();
   return useQuery({
     queryKey: ['workspace-notifications', user?.id, apiBase, page, limit],
     queryFn: () => api<NotificationInbox>(`${apiBase}/notifications`, { query: { page, limit } }),
-    enabled: Boolean(user),
+    enabled: Boolean(user && apiBase),
     staleTime: 10_000,
     refetchInterval: notificationPollInterval,
     refetchIntervalInBackground: false,

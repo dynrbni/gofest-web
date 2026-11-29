@@ -1,420 +1,319 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { useParams, Link } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
-import QrScanner from 'qr-scanner';
-import { ArrowLeft, Camera, CheckCircle2, XCircle, Volume2, VolumeX, Keyboard } from 'lucide-react';
-import { api, errorMessage } from '@/lib/api';
-import { formatDateTime, formatEventWhen } from '@/lib/format';
-import { useDocumentTitle } from '@/lib/hooks';
-import type { ScanResult, CheckInSummary } from '@/lib/models';
+import { Link, useParams } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { ArrowLeft, CalendarDays, MapPin, Volume2, VolumeX } from 'lucide-react';
 import { ErrorState, LoadingState } from '@/components/common/states';
+import { EventStatusBadge } from '@/components/common/status-badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { api, ApiError, errorMessage } from '@/lib/api';
+import { formatEventWhen, formatTimeZoneLabel } from '@/lib/format';
+import { useDocumentTitle } from '@/lib/hooks';
+import type { ScanResult, CheckInSummary } from '@/lib/models';
+import { CheckInCamera } from './check-in-camera';
+import { CheckInAttendance, CheckInFeedback, RecentCheckIns } from './check-in-feedback';
+import type { ScanFeedback, ScanPayload, ScanRequest } from './check-in-result';
 
-// Audio feedback using Web Audio API
-function playSound(type: 'success' | 'error') {
-  try {
-    const AudioCtx =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.onended = () => {
-      void ctx.close();
-    };
-
-    if (type === 'success') {
-      osc.frequency.setValueAtTime(587.33, ctx.currentTime); // D5
-      osc.frequency.setValueAtTime(880, ctx.currentTime + 0.1); // A5
-      gain.gain.setValueAtTime(0.15, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.3);
-      osc.start();
-      osc.stop(ctx.currentTime + 0.3);
-    } else {
-      osc.frequency.setValueAtTime(220, ctx.currentTime); // A3
-      osc.frequency.setValueAtTime(164.81, ctx.currentTime + 0.15); // E3
-      gain.gain.setValueAtTime(0.2, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.35);
-      osc.start();
-      osc.stop(ctx.currentTime + 0.35);
+function readQrToken(raw: string) {
+  const value = raw.trim();
+  if (value.includes('token=')) {
+    try {
+      return new URL(value, window.location.origin).searchParams.get('token')?.trim() || value;
+    } catch {
+      return value;
     }
-  } catch {
-    // Ignore audio autoplay restrictions
   }
+  return value;
+}
+
+function playSound(audio: AudioContext | null, accepted: boolean) {
+  if (audio?.state !== 'running') return;
+
+  const oscillator = audio.createOscillator();
+  const gain = audio.createGain();
+  const start = audio.currentTime;
+  oscillator.frequency.setValueAtTime(accepted ? 587.33 : 220, start);
+  oscillator.frequency.setValueAtTime(accepted ? 880 : 164.81, start + 0.1);
+  gain.gain.setValueAtTime(0.15, start);
+  gain.gain.exponentialRampToValueAtTime(0.01, start + 0.3);
+  oscillator.connect(gain);
+  gain.connect(audio.destination);
+  oscillator.onended = () => {
+    oscillator.disconnect();
+    gain.disconnect();
+  };
+  oscillator.start(start);
+  oscillator.stop(start + 0.3);
 }
 
 export function StaffCheckInScannerPage() {
-  const { id: eventId } = useParams<{ id: string }>();
-  useDocumentTitle('Scanner Pintu');
-
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-  const scannerRef = useRef<QrScanner | null>(null);
-  const scanningRef = useRef(false);
-
-  const [gate, setGate] = useState('Pintu Utama');
-  const [soundEnabled, setSoundEnabled] = useState(true);
-  const [cameraActive, setCameraActive] = useState(false);
-  const [cameraError, setCameraError] = useState<string | null>(null);
-  const [manualCode, setManualCode] = useState('');
-  const [scanning, setScanning] = useState(false);
-  const [lastResult, setLastResult] = useState<ScanResult | null>(null);
-  const [sessionCount, setSessionCount] = useState(0);
-
-  // Fetch summary to verify event access & show live numbers
+  const { id: eventId = '' } = useParams<{ id: string }>();
+  useDocumentTitle('Scanner Check-in');
   const summaryQuery = useQuery({
     queryKey: ['staff-checkin-summary', eventId],
-    queryFn: () => api<CheckInSummary>(`/check-in/events/${eventId}/summary`),
-    enabled: Boolean(eventId),
+    queryFn: ({ signal }) => api<CheckInSummary>(`/check-in/events/${eventId}/summary`, { signal }),
+    refetchInterval: 15_000,
   });
+  const summary = summaryQuery.data;
+  const error = summaryQuery.error;
+  const accessLost = error instanceof ApiError && [401, 403, 404].includes(error.status);
 
-  const event = summaryQuery.data?.event;
-  const refetchSummary = summaryQuery.refetch;
+  return (
+    <div className="mx-auto max-w-6xl space-y-3 sm:space-y-4">
+      <Button asChild variant="ghost" className="-ml-3 px-3 text-slate-600">
+        <Link to="/staff/events">
+          <ArrowLeft aria-hidden />
+          Daftar event
+        </Link>
+      </Button>
 
-  // Process ticket scan via backend
+      {summaryQuery.isPending ? (
+        <LoadingState rows={4} label="Menyiapkan scanner check-in" />
+      ) : !summary || accessLost ? (
+        <ErrorState
+          error={error ?? new Error('Event tidak ditemukan')}
+          onRetry={() => void summaryQuery.refetch()}
+        />
+      ) : (
+        <ScannerDesk
+          key={eventId}
+          summary={summary}
+          refreshFailed={summaryQuery.isError}
+          refresh={summaryQuery.refetch}
+        />
+      )}
+    </div>
+  );
+}
+
+function ScannerDesk({
+  summary,
+  refreshFailed,
+  refresh,
+}: {
+  summary: CheckInSummary;
+  refreshFailed: boolean;
+  refresh: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const scanLock = useRef(false);
+  const lastCameraToken = useRef('');
+  const audioRef = useRef<AudioContext | null>(null);
+  const [gate, setGate] = useState('Pintu Utama');
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [manualCode, setManualCode] = useState('');
+  const [scanning, setScanning] = useState(false);
+  const [feedback, setFeedback] = useState<ScanFeedback | null>(null);
+  const [sessionCount, setSessionCount] = useState(0);
+  const event = summary.event;
+  const location = [event.venueName, event.city].filter(Boolean).join(', ');
+
+  useEffect(() => {
+    return () => {
+      const audio = audioRef.current;
+      audioRef.current = null;
+      if (audio) void audio.close().catch(() => {});
+    };
+  }, []);
+
+  function prepareSound() {
+    const AudioContextClass =
+      window.AudioContext ||
+      (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioContextClass) return;
+    try {
+      const audio = (audioRef.current ??= new AudioContextClass());
+      if (audio.state === 'suspended') void audio.resume().catch(() => {});
+    } catch {
+      audioRef.current = null;
+    }
+  }
+
   const submitScan = useCallback(
-    async (payload: { token?: string; ticketCode?: string }) => {
-      if (scanningRef.current) return;
-      scanningRef.current = true;
+    async (request: ScanRequest) => {
+      if (scanLock.current) return;
+      scanLock.current = true;
       setScanning(true);
-      setCameraError(null);
 
       try {
-        const data = await api<ScanResult>('/check-in/scan', {
+        const result = await api<ScanResult>('/check-in/scan', {
           method: 'POST',
-          body: {
-            eventId,
-            gate: gate.trim() || undefined,
-            idempotencyKey: `scan_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-            ...payload,
-          },
+          body: { ...request, eventId: event.id },
+          signal: AbortSignal.timeout?.(12_000),
         });
-
-        setLastResult(data);
-        if (data.accepted) {
-          if (soundEnabled) playSound('success');
-          setSessionCount((prev) => prev + 1);
-          void refetchSummary();
-        } else {
-          if (soundEnabled) playSound('error');
+        setFeedback({ kind: 'result', result });
+        if (soundEnabled) playSound(audioRef.current, result.accepted);
+        if (result.accepted) {
+          setSessionCount((count) => count + 1);
+          void queryClient.invalidateQueries({ queryKey: ['staff-events'] });
         }
-      } catch (err) {
-        if (soundEnabled) playSound('error');
-        setLastResult({
-          result: 'INVALID',
-          accepted: false,
-          message: errorMessage(err),
-          scannedAt: new Date().toISOString(),
-          replayed: false,
-          ticket: null,
+        refresh();
+      } catch (error) {
+        const canRetry =
+          !(error instanceof ApiError) ||
+          error.status === 0 ||
+          error.status === 429 ||
+          error.status >= 500;
+        if (soundEnabled) playSound(audioRef.current, false);
+        setFeedback({
+          kind: 'error',
+          message: errorMessage(error),
+          request: canRetry ? request : undefined,
         });
       } finally {
-        scanningRef.current = false;
+        scanLock.current = false;
         setScanning(false);
       }
     },
-    [eventId, gate, soundEnabled, refetchSummary],
+    [event.id, queryClient, refresh, soundEnabled],
   );
 
-  // Handle QR code read from camera
-  const onQrDecoded = useCallback(
-    (result: QrScanner.ScanResult) => {
-      const raw = result.data.trim();
-      if (!raw) return;
-
-      // The QR data can be a full URL (/ticket/:code?token=xxx) or raw token string
-      try {
-        if (raw.includes('token=')) {
-          const url = new URL(raw, window.location.origin);
-          const token = url.searchParams.get('token');
-          if (token) {
-            void submitScan({ token });
-            return;
-          }
-        }
-      } catch {
-        // not a url
-      }
-
-      // Default to token payload
-      void submitScan({ token: raw });
+  const scan = useCallback(
+    (payload: ScanPayload) => {
+      const idempotencyKey =
+        crypto.randomUUID?.() ?? crypto.getRandomValues(new Uint32Array(4)).join('-');
+      void submitScan({ ...payload, gate: gate.trim() || undefined, idempotencyKey });
     },
-    [submitScan],
+    [gate, submitScan],
   );
 
-  const decodedCallback = useRef(onQrDecoded);
-  useEffect(() => {
-    decodedCallback.current = onQrDecoded;
-  }, [onQrDecoded]);
+  const handleDecode = useCallback(
+    (raw: string) => {
+      const token = readQrToken(raw);
+      if (!token || scanLock.current || token === lastCameraToken.current) return;
 
-  // Keep the camera alive when gate, sound, or request state changes.
-  useEffect(() => {
-    let active = true;
+      // QR Scanner can report the same ticket on consecutive frames.
+      lastCameraToken.current = token;
+      scan({ token });
+    },
+    [scan],
+  );
 
-    if (cameraActive && videoRef.current) {
-      const scanner = new QrScanner(videoRef.current, (result) => decodedCallback.current(result), {
-        returnDetailedScanResult: true,
-        highlightScanRegion: true,
-        highlightCodeOutline: true,
-      });
-      scannerRef.current = scanner;
-
-      scanner
-        .start()
-        .then(() => {
-          if (!active) scanner.stop();
-        })
-        .catch((err) => {
-          setCameraError(
-            err instanceof Error
-              ? err.message
-              : 'Tidak dapat mengakses kamera. Pastikan izin kamera telah diberikan.',
-          );
-          setCameraActive(false);
-        });
-    }
-
-    return () => {
-      active = false;
-      if (scannerRef.current) {
-        scannerRef.current.stop();
-        scannerRef.current.destroy();
-        scannerRef.current = null;
-      }
-    };
-  }, [cameraActive]);
-
-  function handleManualSubmit(e: FormEvent) {
-    e.preventDefault();
-    if (!manualCode.trim()) return;
-    void submitScan({ ticketCode: manualCode.trim().toUpperCase() });
+  function handleManualSubmit(formEvent: FormEvent<HTMLFormElement>) {
+    formEvent.preventDefault();
+    const ticketCode = manualCode.trim().toUpperCase();
+    if (scanLock.current || ticketCode.length < 4) return;
+    if (soundEnabled) prepareSound();
+    scan({ ticketCode });
     setManualCode('');
   }
 
-  if (summaryQuery.isLoading) {
-    return (
-      <main className="container max-w-2xl py-12">
-        <LoadingState rows={4} label="Menyiapkan sistem scanner" />
-      </main>
-    );
-  }
-
-  if (summaryQuery.isError || !event) {
-    return (
-      <main className="container max-w-2xl py-12">
-        <ErrorState
-          error={summaryQuery.error ?? new Error('Acara tidak ditemukan atau akses terbatas')}
-          onRetry={() => void summaryQuery.refetch()}
-        />
-      </main>
-    );
-  }
-
   return (
-    <main className="container max-w-3xl py-6 sm:py-10 space-y-6">
-      {/* Header */}
-      <div className="flex flex-col justify-between gap-4 border-b border-warm-border pb-4 sm:flex-row sm:items-center">
-        <div>
-          <Link
-            to="/staff/events"
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-ink"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
-            Kembali ke daftar tugas
-          </Link>
-          <h1 className="mt-2 text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
+    <>
+      <header className="space-y-2">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <h1 className="min-w-0 break-words text-2xl font-semibold tracking-tight text-slate-950 sm:text-3xl">
             {event.title}
           </h1>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            {formatEventWhen(event.startsAt, event.endsAt, event.timezone)} ·{' '}
-            {event.venueName ?? event.city}
+          <EventStatusBadge status={event.status} />
+        </div>
+        <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-slate-600">
+          <p className="flex items-start gap-2">
+            <CalendarDays className="mt-0.5 size-4 shrink-0" aria-hidden />
+            <span>
+              {formatEventWhen(event.startsAt, event.endsAt, event.timezone)}{' '}
+              {formatTimeZoneLabel(event.timezone)}
+            </span>
           </p>
+          {location ? (
+            <p className="flex min-w-0 items-start gap-2">
+              <MapPin className="mt-0.5 size-4 shrink-0" aria-hidden />
+              <span className="min-w-0 break-words">{location}</span>
+            </p>
+          ) : null}
         </div>
+      </header>
 
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setSoundEnabled((val) => !val)}
-            className="inline-flex h-9 items-center gap-1.5 rounded-md border border-warm-border px-3 text-xs font-medium hover:bg-warm-muted"
-            title={soundEnabled ? 'Matikan suara feedback' : 'Aktifkan suara feedback'}
-          >
-            {soundEnabled ? (
-              <>
-                <Volume2 className="h-4 w-4 text-olive" aria-hidden />
-                Suara Aktif
-              </>
-            ) : (
-              <>
-                <VolumeX className="h-4 w-4 text-muted-foreground" aria-hidden />
-                Bisu
-              </>
-            )}
-          </button>
-
-          <div className="rounded-md bg-warm-muted px-3 py-1.5 text-xs font-medium text-ink tabular-nums">
-            Sesi ini: <strong>{sessionCount}</strong> scan
-          </div>
+      <div className="workspace-surface flex flex-wrap items-end gap-3 p-3 sm:p-4">
+        <div className="min-w-0 flex-1 basis-40 sm:max-w-xs">
+          <label htmlFor="check-in-gate" className="mb-1.5 block text-sm font-medium">
+            Pintu masuk
+          </label>
+          <Input
+            id="check-in-gate"
+            value={gate}
+            maxLength={40}
+            placeholder="Contoh Pintu VIP"
+            onChange={(event) => setGate(event.target.value)}
+          />
         </div>
-      </div>
-
-      {/* Gate setting */}
-      <div className="flex items-center gap-3 rounded-md border border-warm-border bg-card p-3.5 text-xs">
-        <span className="font-medium text-ink">Lokasi Pintu:</span>
-        <input
-          value={gate}
-          onChange={(e) => setGate(e.target.value)}
-          placeholder="Nama pintu (misal: Gate 1, VIP)"
-          className="h-8 max-w-[200px] rounded border border-ink/20 px-2.5 outline-none focus:border-ink"
-        />
-        <span className="text-muted-foreground">Tercatat pada riwayat check-in</span>
-      </div>
-
-      {/* Result Presentation Banner */}
-      {lastResult ? (
-        <div
-          role="alert"
-          className={`rounded-md border p-6 transition-all ${
-            lastResult.accepted
-              ? 'border-olive bg-olive/10 text-ink'
-              : lastResult.result === 'ALREADY_USED'
-                ? 'border-amber-400 bg-amber-50 text-amber-950'
-                : 'border-red-400 bg-red-50 text-red-950'
-          }`}
+        <Button
+          type="button"
+          variant="outline"
+          aria-label="Suara hasil check-in"
+          aria-pressed={soundEnabled}
+          disabled={scanning}
+          onClick={() => {
+            if (!soundEnabled) prepareSound();
+            setSoundEnabled(!soundEnabled);
+          }}
         >
-          <div className="flex items-start gap-4">
-            {lastResult.accepted ? (
-              <CheckCircle2 className="h-8 w-8 text-olive shrink-0" aria-hidden />
-            ) : (
-              <XCircle className="h-8 w-8 text-brick shrink-0" aria-hidden />
-            )}
+          {soundEnabled ? <Volume2 aria-hidden /> : <VolumeX aria-hidden />}
+          {soundEnabled ? 'Suara aktif' : 'Suara mati'}
+        </Button>
+      </div>
 
-            <div className="flex-1 space-y-1">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span
-                  className={`rounded px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wider ${
-                    lastResult.accepted
-                      ? 'bg-olive text-paper'
-                      : lastResult.result === 'ALREADY_USED'
-                        ? 'bg-amber-600 text-paper'
-                        : 'bg-brick text-paper'
-                  }`}
-                >
-                  {lastResult.result === 'VALID'
-                    ? 'VALID — BERHASIL MASUK'
-                    : lastResult.result === 'ALREADY_USED'
-                      ? 'TIKET SUDAH DIGUNAKAN'
-                      : lastResult.result}
-                </span>
-                <span className="text-xs text-muted-foreground">
-                  {formatDateTime(lastResult.scannedAt)}
-                </span>
-              </div>
-
-              <p className="mt-1 text-sm font-medium">{lastResult.message}</p>
-
-              {lastResult.ticket ? (
-                <div className="mt-3 rounded border border-ink/10 bg-paper/80 p-3 text-xs space-y-1 text-ink">
-                  <p>
-                    Pemegang:{' '}
-                    <strong className="text-sm font-medium">{lastResult.ticket.holderName}</strong>
-                  </p>
-                  <p>
-                    Jenis Tiket: <strong>{lastResult.ticket.ticketTypeName}</strong>
-                  </p>
-                  <p className="font-mono text-[11px] text-muted-foreground">
-                    Kode: {lastResult.ticket.ticketCode} · Order: {lastResult.ticket.orderCode}
-                  </p>
-                  {lastResult.ticket.checkedInAt ? (
-                    <p className="text-amber-800 font-medium pt-1">
-                      Waktu check-in pertama: {formatDateTime(lastResult.ticket.checkedInAt)}
-                    </p>
-                  ) : null}
-                </div>
-              ) : null}
-            </div>
-          </div>
-        </div>
-      ) : null}
-
-      {/* Camera Scanner Viewport */}
-      <div className="space-y-4">
-        <div className="overflow-hidden rounded-md border border-warm-border bg-ink">
-          {cameraActive ? (
-            <div className="relative aspect-video w-full bg-black">
-              <video ref={videoRef} className="h-full w-full object-cover" />
-              {scanning ? (
-                <div className="absolute inset-0 flex items-center justify-center bg-black/40 text-paper font-medium text-sm">
-                  Memvalidasi tiket...
-                </div>
-              ) : null}
-            </div>
-          ) : (
-            <div className="flex flex-col items-center justify-center py-16 px-4 text-center text-paper">
-              <Camera className="h-10 w-10 text-warm-muted/60" aria-hidden />
-              <h2 className="mt-3 text-lg font-semibold text-white">Kamera Belum Aktif</h2>
-              <p className="mt-1 max-w-sm text-xs text-warm-muted/80">
-                Tekan tombol di bawah untuk meminta izin kamera browser dan mulai memindai QR tiket
-                pengunjung.
-              </p>
-              {cameraError ? (
-                <p className="mt-3 max-w-sm text-xs font-medium text-brick bg-paper px-3 py-1.5 rounded">
-                  {cameraError}
-                </p>
-              ) : null}
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+        <div className="space-y-3">
+          <CheckInCamera
+            scanning={scanning}
+            feedback={feedback}
+            onDecode={handleDecode}
+            onStart={() => {
+              lastCameraToken.current = '';
+              if (soundEnabled) prepareSound();
+            }}
+          />
+          <form
+            aria-label="Check-in manual"
+            onSubmit={handleManualSubmit}
+            className="workspace-surface space-y-2 p-4 sm:p-5"
+          >
+            <label htmlFor="manual-ticket-code" className="block text-sm font-semibold">
+              Kode tiket manual
+            </label>
+            <div className="flex flex-wrap gap-2">
+              <Input
+                id="manual-ticket-code"
+                className="min-w-0 flex-1 basis-36 font-mono"
+                value={manualCode}
+                onChange={(event) => setManualCode(event.target.value.toUpperCase())}
+                placeholder="TKT-89AB12CD"
+                autoComplete="off"
+                autoCapitalize="characters"
+                spellCheck={false}
+                maxLength={40}
+                readOnly={scanning}
+              />
               <Button
-                onClick={() => setCameraActive(true)}
-                className="mt-5 bg-brick text-paper hover:bg-brick/90"
+                type="submit"
+                className="grow sm:grow-0"
+                disabled={scanning || manualCode.trim().length < 4}
               >
-                Aktifkan Kamera Scanner
+                Validasi tiket
               </Button>
             </div>
-          )}
-        </div>
-
-        {cameraActive ? (
-          <div className="flex justify-between items-center">
-            <span className="text-xs text-muted-foreground">
-              Arahkan kamera ke QR Code pada ponsel pengunjung
-            </span>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setCameraActive(false)}
-              className="text-xs"
-            >
-              Matikan Kamera
-            </Button>
-          </div>
-        ) : null}
-      </div>
-
-      {/* Manual Input Fallback */}
-      <div className="rounded-md border border-warm-border bg-card p-5 space-y-3">
-        <div className="flex items-center gap-2 text-sm font-medium text-ink">
-          <Keyboard className="h-4 w-4" aria-hidden />
-          Fallback: Masukkan Kode Tiket Manual
-        </div>
-        <p className="text-xs text-muted-foreground">
-          Gunakan bila kamera ponsel pengunjung pecah, tidak terbaca, atau scan gagal
-        </p>
-
-        <form onSubmit={handleManualSubmit} className="flex gap-2">
-          <Input
-            aria-label="Kode tiket untuk check-in manual"
-            value={manualCode}
-            onChange={(e) => setManualCode(e.target.value.toUpperCase())}
-            placeholder="Contoh: TIK-89AB12"
-            className="font-mono text-sm uppercase"
+          </form>
+          <CheckInFeedback
+            feedback={feedback}
+            scanning={scanning}
+            timezone={event.timezone}
+            onRetry={(request) => {
+              if (soundEnabled) prepareSound();
+              void submitScan(request);
+            }}
           />
-          <Button type="submit" disabled={scanning || !manualCode.trim()}>
-            {scanning ? 'Validasi...' : 'Check-In'}
-          </Button>
-        </form>
+        </div>
+
+        <div className="space-y-4">
+          <CheckInAttendance
+            summary={summary}
+            sessionCount={sessionCount}
+            refreshFailed={refreshFailed}
+          />
+          <RecentCheckIns scans={summary.recentScans} timezone={event.timezone} />
+        </div>
       </div>
-    </main>
+    </>
   );
 }
