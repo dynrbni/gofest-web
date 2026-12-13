@@ -69,7 +69,9 @@ DATABASE_URL='postgresql://postgres:password@localhost:5432/gofest_ticketing_tes
 
 ## Aplikasi mobile
 
-Repo Expo berada di folder `mobile/` dan memakai REST API yang sama dengan web. Jalankan dari root setelah PostgreSQL dan database GoFest siap.
+Repo Expo terpasang sebagai Git submodule di `mobile/` dan memakai REST API yang sama dengan web. Saat clone baru, gunakan `git clone --recurse-submodules https://github.com/dynrbni/gofest-web.git`. Jika folder `mobile/` masih kosong setelah clone atau pull, jalankan `git submodule update --init --recursive` dari root.
+
+Jalankan dari root setelah PostgreSQL dan database GoFest siap.
 
 ```bash
 MOBILE_WEB_URL=http://localhost:8081 PAYMENT_PROVIDER=mock XENDIT_PAYOUTS_ENABLED=false EMAIL_PROVIDER=console REGISTRATION_TEST_OTP=true pnpm dev:api
