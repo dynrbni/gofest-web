@@ -29,6 +29,7 @@ export interface AuthUser {
   avatarKey?: string | null;
   id: string;
   name: string;
+  username?: string | null;
   email: string;
   phone: string | null;
   roles: string[];

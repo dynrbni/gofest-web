@@ -20,10 +20,10 @@ Design read: ENERGY 2 / RHYTHM 2 / MOTION 1. Actual posters distinguish events; 
 
 ## Repository audit
 
-- Routes: apps/web/src/app/router.tsx currently nests /account under PublicLayout and RequireAuth. Existing children are overview, tickets, orders, orders/:id and profile.
-- Existing account screens: apps/web/src/pages/account/{account-layout,overview,tickets,orders,order-detail,profile}.tsx.
+- Routes: gofest-fe/src/app/router.tsx currently nests /account under PublicLayout and RequireAuth. Existing children are overview, tickets, orders, orders/:id and profile.
+- Existing account screens: gofest-fe/src/pages/account/{account-layout,overview,tickets,orders,order-detail,profile}.tsx.
 - UI reuse: Radix-backed button, input, select, dialog, alert dialog, avatar, dropdown, tabs; shared loading/error/empty states, pagination, confirmation dialog, language menu, brand logo, status badges and EventCard.
-- Query layer: apps/web/src/lib/queries.ts has useAccountOrders, with page/limit/order-status/text filters and TanStack Query caching.
+- Query layer: gofest-fe/src/lib/queries.ts has useAccountOrders, with page/limit/order-status/text filters and TanStack Query caching.
 - Data: Prisma User has name/email/phone and authentication relations, but no avatar, favorite-event relation or customer-notification preferences.
 - Ownership: listAccountOrders and getAccountOrder constrain queries with authenticated userId. Ticket retrieval permits the owning user or the existing order access token. Preserve those boundaries.
 - Order, payment and ticket statuses are separate Prisma enums. FAILED exists on PaymentStatus, not OrderStatus. Preserve that distinction in all labels and filters.

@@ -4,7 +4,7 @@ Implementasi 17 November 2026 mempertahankan endpoint dan tabel CMS existing. Pe
 
 ## Model dan migrasi
 
-Migrasi baru: `apps/api/prisma/migrations/20261117030000_cms_cities_publication/migration.sql`.
+Migrasi baru: `gofest-be/prisma/migrations/20261117030000_cms_cities_publication/migration.sql`.
 
 `CmsCity` menambahkan tabel `cms_cities` dengan kolom umum versi CMS: `id`, `key`, `draft`, `published`, `status`, `version`, actor pembuat/pengubah/penerbit, serta timestamp. Kolom `slug` memiliki unique index; `key` juga unik. Index `(status, updatedAt)` mengikuti entitas CMS lain.
 
@@ -20,7 +20,7 @@ Migrasi langsung membuat lima kota dengan status PUBLISHED, urutan 0–4, imageK
 
 Sprite existing tidak digambar atau diunggah ulang. `builtInIllustration` hanya boleh dipertahankan dari dokumen existing yang dimigrasikan; request tidak dapat memasangnya pada kota baru atau mengganti referensinya ke kota bawaan lain.
 
-`apps/api/prisma/cms.seed.ts` menyediakan `seedCmsCities()`, dipanggil oleh seed utama. `createMany(skipDuplicates)` menjaga seed idempotent dan tidak menimpa draft, versi, atau publikasi yang sudah diedit.
+`gofest-be/prisma/cms.seed.ts` menyediakan `seedCmsCities()`, dipanggil oleh seed utama. `createMany(skipDuplicates)` menjaga seed idempotent dan tidak menimpa draft, versi, atau publikasi yang sudah diedit.
 
 ## Dokumen kota
 

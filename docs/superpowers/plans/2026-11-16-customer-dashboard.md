@@ -21,7 +21,7 @@
 
 ## Task 1: Verified account read API
 
-Files: packages/shared/src/account.ts and index.ts; apps/api/src/modules/account/account.{routes,service}.ts; apps/api/src/routes/v1/index.ts; apps/api/tests/integration/account.test.ts.
+Files: packages/shared/src/account.ts and index.ts; gofest-be/src/modules/account/account.{routes,service}.ts; gofest-be/src/routes/v1/index.ts; gofest-be/tests/integration/account.test.ts.
 
 Interfaces: GET /account/dashboard returns summary and upcoming order-grouped event tickets; GET /account/tickets accepts period/q/dateFrom/dateTo/page/limit and returns ticket records plus pagination; GET /account/history accepts q/status/paymentStatus/dateFrom/dateTo/page/limit and returns existing serialized orders. GET /account/recommendations returns existing EventSummary records validated against sales windows.
 
@@ -39,7 +39,7 @@ expect((await other.agent.get('/api/v1/account/tickets')).body.data).toEqual([])
 
 ## Task 2: Customer shell and overview
 
-Files: apps/web/src/pages/account/account-layout.tsx; account.css; account-components.tsx; account-data.ts; overview.tsx; apps/web/src/app/router.tsx; apps/web/package.json; pnpm-lock.yaml.
+Files: gofest-fe/src/pages/account/account-layout.tsx; account.css; account-components.tsx; account-data.ts; overview.tsx; gofest-fe/src/app/router.tsx; gofest-fe/package.json; pnpm-lock.yaml.
 
 Interfaces: useAccountDashboard(), useAccountTickets(filters), useAccountHistory(filters), useAccountRecommendations(); AccountHeading and AccountAvatar; navigation paths from approved spec.
 
@@ -70,7 +70,7 @@ Files: profile.tsx; settings.tsx; favorites.tsx; account-security.tsx.
 
 ## Task 5: Delivery verification
 
-Files: e2e/tests/customer-dashboard.mjs; docs/qa/customer-dashboard-2026-11-16.md; dedicated planning records.
+Files: gofest-fe/e2e/tests/customer-dashboard.mjs; docs/qa/customer-dashboard-2026-11-16.md; dedicated planning records.
 
 - [x] Use existing browser automation conventions with actual test accounts/orders; do not substitute mocked production API data.
 - [x] Test all customer paths at 1440, 1024, 768, 390 and 320px, including h1/navigation/focus/overflow, data states, print and reduced motion.

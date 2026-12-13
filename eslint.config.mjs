@@ -7,6 +7,7 @@ import reactRefresh from 'eslint-plugin-react-refresh';
 export default tseslint.config(
   {
     ignores: [
+      'mobile/**',
       '**/node_modules/**',
       '**/dist/**',
       '**/coverage/**',
@@ -17,7 +18,7 @@ export default tseslint.config(
   },
   js.configs.recommended,
   {
-    files: ['e2e/tests/**/*.mjs'],
+    files: ['gofest-fe/e2e/tests/**/*.mjs'],
     languageOptions: { globals: globals.node },
   },
   ...tseslint.configs.recommended,
@@ -41,7 +42,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['apps/web/**/*.{ts,tsx}'],
+    files: ['gofest-fe/**/*.{ts,tsx}'],
     plugins: {
       'react-hooks': reactHooks,
       'react-refresh': reactRefresh,
@@ -52,7 +53,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['apps/web/src/components/ui/**/*.{ts,tsx}', 'apps/web/src/app/**/*.{ts,tsx}'],
+    files: ['gofest-fe/src/components/ui/**/*.{ts,tsx}', 'gofest-fe/src/app/**/*.{ts,tsx}'],
     rules: {
       'react-refresh/only-export-components': 'off',
     },

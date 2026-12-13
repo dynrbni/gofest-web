@@ -11,7 +11,7 @@
 
 ## Verification
 
-PASS: `node e2e/tests/mobile-discovery.mjs` on development and the built production preview at 320, 390, 480, 640, 767, 768, 1024 and 1440px. Checks cover landscape proportions, a single scrollable row on mobile, readable card dimensions, desktop grids, page overflow, keyboard reachability, axe accessibility and runtime errors.
+PASS: `node gofest-fe/e2e/tests/mobile-discovery.mjs` on development and the built production preview at 320, 390, 480, 640, 767, 768, 1024 and 1440px. Checks cover landscape proportions, a single scrollable row on mobile, readable card dimensions, desktop grids, page overflow, keyboard reachability, axe accessibility and runtime errors.
 
 PASS: `pnpm test:event-detail` at 320, 390, 768, 1024 and 1440px. Covers banner navigation, detail poster order, ticket selection and removal, preserved buyer data, confirmation, actual guest demo order/payment/ticket issuance and accessibility.
 

@@ -1,0 +1,4 @@
+- The original Expo project used local demo data for sign-in, events, purchase, and boarding passes. These flows now use the shared GoFest REST API.
+- The Express API already exposes public events, registration OTP, checkout, payment status, and private ticket QR endpoints.
+- The existing backend environment uses Xendit. Use a fresh local database and mock payment for purchase verification.
+- Keep the existing nested clone and current in-progress web/backend directory layout intact.

@@ -16,13 +16,15 @@ Platform ticketing event multi-organizer untuk pasar Indonesia. Pembeli dapat me
 ## Struktur
 
 ```text
-apps/
-  web/       Vite + React + Tailwind + shadcn/ui
-  api/       Express REST API + Prisma + worker
-packages/
-  shared/    Zod schemas, enums, constants, shared types
-docs/        Arsitektur, ERD, API, delivery gate
+gofest-web/
+├── gofest-fe/         # React, Vite, aset publik, dan tes browser
+├── gofest-be/         # API Express, worker, Prisma, dan skrip server
+├── mobile/            # Aplikasi pembeli Expo SDK 57
+├── packages/shared/   # Skema Zod, tipe, dan konstanta lintas aplikasi
+└── docs/              # Arsitektur dan panduan proyek
 ```
+
+Web mengakses backend lewat REST API `/api/v1`. Klien mobile bisa memakai API yang sama. Dokumentasi OpenAPI tersedia di `/api/docs` pada server backend.
 
 ## Prasyarat
 
@@ -38,14 +40,42 @@ nvm use
 pnpm install
 createdb gofest_ticketing
 createdb gofest_ticketing_test
-cp .env.example apps/api/.env
-# sesuaikan DATABASE_URL dan secret
+cp gofest-be/.env.example gofest-be/.env
+cp gofest-fe/.env.example gofest-fe/.env
+# Isi DATABASE_URL, DATABASE_URL_TEST, dan secret di gofest-be/.env.
+pnpm db:generate
 pnpm db:migrate
-pnpm db:seed
+PAYMENT_PROVIDER=mock XENDIT_PAYOUTS_ENABLED=false pnpm db:seed
 pnpm dev
 ```
 
 Web berjalan di `http://localhost:5173`, API di `http://localhost:4000`, worker health di `http://localhost:4001/health`.
+
+Gunakan perintah berikut dari root repo untuk menjalankan tiap proses secara terpisah.
+
+```bash
+pnpm --dir gofest-fe dev
+pnpm --dir gofest-be dev
+pnpm --dir gofest-be dev:worker
+```
+
+Pakai `pnpm --dir gofest-fe build` atau `pnpm --dir gofest-be build` untuk membuat build masing-masing. Hasil build ada di folder `dist/` masing-masing aplikasi.
+
+Gunakan URL dari `DATABASE_URL_TEST` untuk menerapkan migrasi sebelum menjalankan `pnpm test`.
+
+```bash
+DATABASE_URL='postgresql://postgres:password@localhost:5432/gofest_ticketing_test?schema=public' pnpm --dir gofest-be db:deploy
+```
+
+## Aplikasi mobile
+
+Repo Expo berada di folder `mobile/` dan memakai REST API yang sama dengan web. Jalankan dari root setelah PostgreSQL dan database GoFest siap.
+
+```bash
+MOBILE_WEB_URL=http://localhost:8081 PAYMENT_PROVIDER=mock XENDIT_PAYOUTS_ENABLED=false EMAIL_PROVIDER=console REGISTRATION_TEST_OTP=true pnpm dev:api
+```
+
+Di terminal kedua, jalankan `cd mobile && npm ci && npm run web -- --port 8081`, lalu buka `http://localhost:8081`. Panduan HP, emulator, dan konfigurasi Xendit ada di [panduan mobile](mobile/README.md).
 
 ## Script
 
@@ -68,13 +98,13 @@ Web berjalan di `http://localhost:5173`, API di `http://localhost:4000`, worker 
 
 `pnpm test:browser` menjalankan pemeriksaan halaman publik dan aksesibilitas di lebar 390px dan 1440px. Jalankan API dan web terlebih dahulu, seed minimal satu acara publik, dan pastikan CLI `agent-browser` tersedia.
 
-Jika port lokal bertabrakan dengan proyek lain, jalankan web dan API pada port terpisah dan isi `VITE_API_URL` pada proses web. Contoh perintah QA:
+Jika port lokal bertabrakan dengan proyek lain, sesuaikan `PORT` di `gofest-be/.env` dan `API_PROXY_TARGET` di `gofest-fe/.env`. Set `DEV_HTTPS_PORT` untuk memilih port Vite. Contoh QA berikut memakai port 5180 untuk web dan 4180 untuk API.
 
 ```bash
 QA_BASE_URL=http://localhost:5180 QA_API_URL=http://localhost:4180/api/v1 pnpm test:browser
 ```
 
-Untuk proxy API pada dev server atau `vite preview`, isi `API_PROXY_TARGET` (default `http://localhost:4000`). `WEB_URL` pada API harus sama dengan origin web yang dipakai agar login dan checkout diizinkan.
+Dev server dan `vite preview` meneruskan `/api` dan `/uploads` ke `API_PROXY_TARGET` (default `http://localhost:4000`). Untuk deployment dengan konfigurasi default `VITE_API_URL=/api/v1`, teruskan kedua path itu ke backend di origin web. Set `WEB_URL` di backend ke origin web yang dipakai untuk login dan checkout.
 
 Untuk halaman yang memerlukan login, masuk melalui sesi `agent-browser` terlebih dahulu lalu tambahkan `QA_SESSION=<nama-sesi>` dan `QA_ROLE=admin`, `organizer`, `buyer`, atau `staff`. Pemeriksaan organizer menggunakan acara publik pertama dari seed yang dimiliki organizer tersebut. Skrip tidak membuat pesanan atau mengubah data.
 

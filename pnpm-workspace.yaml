@@ -1,5 +1,6 @@
 packages:
-  - apps/*
+  - gofest-fe
+  - gofest-be
   - packages/*
 
 onlyBuiltDependencies:

@@ -6,9 +6,10 @@ coverage/
 !.env.example
 *.log
 .DS_Store
-apps/api/storage/
-apps/api/uploads/
-apps/web/.vite/
+gofest-be/storage/
+gofest-be/uploads/
+/storage/
+gofest-fe/.vite/
 playwright-report/
 test-results/
 *.tsbuildinfo

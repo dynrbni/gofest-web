@@ -2,7 +2,7 @@
 
 ## Konfigurasi
 
-Isi `apps/api/.env` dengan Secret API Key Xendit yang memiliki izin Money-in dan Money-out, serta Webhook Verification Token dari mode dashboard yang sama.
+Isi `gofest-be/.env` dengan Secret API Key Xendit yang memiliki izin Money-in dan Money-out, serta Webhook Verification Token dari mode dashboard yang sama.
 
 ```dotenv
 PAYMENT_PROVIDER=xendit
@@ -13,14 +13,14 @@ XENDIT_PAYOUTS_ENABLED=true
 
 Jalankan API dan worker dengan konfigurasi yang sama. Xendit mensyaratkan `WEB_URL` memakai HTTPS dan sama dengan origin halaman checkout. GoFest menampilkan QRIS, Virtual Account, dan kartu sesuai channel yang tersedia untuk akun dan nominal transaksi. Xendit Components menangani input kartu dan autentikasi 3DS.
 
-Untuk checkout lokal, gunakan sertifikat localhost yang dipercaya browser. Isi `DEV_HTTPS_CERT` dan `DEV_HTTPS_KEY` di `apps/web/.env` dengan path ke sertifikat dan key lokal. Atur `DEV_HTTPS_PORT` jika port 5173 dipakai aplikasi lain. Isi `WEB_URL` di API dengan URL tersebut, misalnya `https://localhost:5443`, lalu buka aplikasi dari alamat itu.
+Untuk checkout lokal, gunakan sertifikat localhost yang dipercaya browser. Isi `DEV_HTTPS_CERT` dan `DEV_HTTPS_KEY` di `gofest-fe/.env` dengan path ke sertifikat dan key lokal. Atur `DEV_HTTPS_PORT` jika port 5173 dipakai aplikasi lain. Isi `WEB_URL` di API dengan URL tersebut, misalnya `https://localhost:5443`, lalu buka aplikasi dari alamat itu.
 
 ## Webhook lokal
 
 Jalankan proxy dan ngrok di dua terminal. Proxy hanya meneruskan POST ke dua endpoint Xendit.
 
 ```sh
-node scripts/xendit-webhook-proxy.mjs
+node gofest-be/scripts/xendit-webhook-proxy.mjs
 ngrok http http://127.0.0.1:4010 --inspect=false
 ```
 

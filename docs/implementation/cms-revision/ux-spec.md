@@ -8,7 +8,7 @@ JANGAN ubah: authentication/role, ticketing, checkout, keuangan, payout, refund,
 Referensi: docs/implementation/cms-revision/ (README.md, spec.md). Lampiran: 3 screenshot desain target (Beranda, Bagian Kota, Footer). Jika desain dan teks ini berbeda, ikuti desain untuk tampilan dan teks ini untuk perilaku.
 
 ## LANGKAH 0 – Inspeksi dulu, jangan langsung coding
-Baca: apps/web/src/pages/cms/*, apps/web/src/pages/admin/admin-shell.tsx, apps/web/src/components/discovery/city-destinations.tsx, pages/public/cms-home.tsx, components/common/site-branding.tsx, public-layout.tsx, apps/api/src/modules/cms/*, prisma/schema.prisma, apps/api/src/modules/uploads/*.
+Baca: gofest-fe/src/pages/cms/*, gofest-fe/src/pages/admin/admin-shell.tsx, gofest-fe/src/components/discovery/city-destinations.tsx, pages/public/cms-home.tsx, components/common/site-branding.tsx, public-layout.tsx, gofest-be/src/modules/cms/*, prisma/schema.prisma, gofest-be/src/modules/uploads/*.
 Lalu tulis rencana singkat (file yang diubah, model baru, risiko), baru kerjakan bertahap. Setelah tiap fase jalankan lint, typecheck, test, dan build.
 
 ## 1. Navigasi sidebar

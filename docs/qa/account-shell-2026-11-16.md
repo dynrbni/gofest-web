@@ -8,7 +8,7 @@ Home and account use the same `UserAccountMenu` component, including its avatar 
 
 Verification: all commands below passed.
 
-- `node e2e/tests/customer-dashboard.mjs`: sidebar/header DOM identity through actual SPA navigation, delayed account requests, content-only loading, icon rail, logo and control placement, closer Overview spacing, keyboard expansion, state across navigation, logout alignment, buyer link, actual reload with delayed session verification, and the existing 40 route/viewport/accessibility checks. Existing ticket/order/profile/password/language/logout, request recovery and private ticket flows remain covered.
+- `node gofest-fe/e2e/tests/customer-dashboard.mjs`: sidebar/header DOM identity through actual SPA navigation, delayed account requests, content-only loading, icon rail, logo and control placement, closer Overview spacing, keyboard expansion, state across navigation, logout alignment, buyer link, actual reload with delayed session verification, and the existing 40 route/viewport/accessibility checks. Existing ticket/order/profile/password/language/logout, request recovery and private ticket flows remain covered.
 - `pnpm test:header`: identical home/account menu items, dimensions and typography, keyboard operation, logout, language switching, protected ticket routes and responsive navigation.
 - `pnpm test:loading`: public loading, delayed requests, back/forward navigation, reduced motion and request recovery.
 - `pnpm test:auth-transitions`: login/register skeletons, destination layouts and keyboard/accessibility across five widths.

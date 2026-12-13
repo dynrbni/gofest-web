@@ -26,7 +26,7 @@ Token utama: primary `#0052CC`, highlight `#2A73D6`, deep blue `#003D97`, teks n
 
 ## Brand identity terbaru
 
-- Gunakan `apps/web/public/assets/gofest-logo.png`, salinan byte-identik dari PNG transparan pengguna. Jangan menggambar ulang ikon atau wordmark, menambahkan teks merek di samping gambar, atau memberi gambar background/border/shadow/glow/transform dekoratif.
+- Gunakan `gofest-fe/public/assets/gofest-logo.png`, salinan byte-identik dari PNG transparan pengguna. Jangan menggambar ulang ikon atau wordmark, menambahkan teks merek di samping gambar, atau memberi gambar background/border/shadow/glow/transform dekoratif.
 - Komponen bersama `BrandLogo` menampilkan PNG dengan `object-fit: contain`, tinggi 44px desktop dan 36px mobile, width otomatis. `Logo` menambahkan tautan ke beranda; gambar tanpa tautan dipakai pada form akun, loading, error dan tiket cetak.
 - Navbar/footer publik, form autentikasi, sidebar admin/organizer, navigasi workspace mobile, halaman akun melalui layout publik, loading, error, tiket digital dan email memakai identitas yang sama.
 - Favicon ICO/PNG, Apple touch icon dan app icon 192/512 diambil dari piksel ikon G pada aset asli. Gradient asli dipertahankan; canvas ikon transparan.

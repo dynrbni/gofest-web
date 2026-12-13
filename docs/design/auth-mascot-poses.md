@@ -1,9 +1,9 @@
 # Authentication mascot poses — 2026-11-16
 
-Created with the built-in `image_gen` tool, using `apps/web/public/assets/gofest-mascot-friends.png` as the character reference. No CLI fallback, logo regeneration or image processing was used; generated PNGs were copied unchanged into the project.
+Created with the built-in `image_gen` tool, using `gofest-fe/public/assets/gofest-mascot-friends.png` as the character reference. No CLI fallback, logo regeneration or image processing was used; generated PNGs were copied unchanged into the project.
 
-- Login: `apps/web/public/assets/gofest-mascot-login.png` (1536 × 1024 RGBA), otter welcoming toward the form, seated bunny and penguin holding its tambourine.
-- Register: `apps/web/public/assets/gofest-mascot-register.png` (1536 × 1024 RGBA), bunny and otter sharing a high-five, penguin raising its tambourine.
+- Login: `gofest-fe/public/assets/gofest-mascot-login.png` (1536 × 1024 RGBA), otter welcoming toward the form, seated bunny and penguin holding its tambourine.
+- Register: `gofest-fe/public/assets/gofest-mascot-register.png` (1536 × 1024 RGBA), bunny and otter sharing a high-five, penguin raising its tambourine.
 
 Alpha channels contain fully transparent background pixels. The PNG previews' hidden RGB background does not appear on the white site canvas; both poses were reviewed in the browser. The original otter/headphones/wristband/ticket, bunny/cap and penguin/tambourine designs remain recognizable. The original logo is a separate unmodified asset.
 

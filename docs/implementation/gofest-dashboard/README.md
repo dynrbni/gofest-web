@@ -4,7 +4,7 @@ Implementasi memperluas aplikasi React/Vite, Express/TypeScript, PostgreSQL, dan
 
 ## Menjalankan
 
-Dari root repository, gunakan konfigurasi `apps/api/.env` yang sudah tersedia (atau isi dari `.env.example`):
+Dari root repository, gunakan konfigurasi `gofest-be/.env` yang sudah tersedia (atau isi dari `gofest-be/.env.example`):
 
 ```sh
 pnpm install
@@ -42,7 +42,8 @@ Semua akun masuk melalui `/login`. URL `/organizer/*` tetap tersedia untuk kompa
 - `Gross Ticket Sales` adalah nilai tiket setelah diskon. `Service Fee Revenue` adalah hak GOFEST. `Net Fee Income` mengurangi refund fee dan biaya gateway yang tercatat; nilainya diberi keterangan sementara ketika biaya gateway belum dikonfigurasi. Tidak ada angka biaya gateway rekaan.
 - Ledger memiliki akun debit/kredit, nominal Rupiah integer, referensi unik, serta relasi order/organizer/payout. Satu baris mewakili pasangan pembukuan dengan nominal yang sama, sehingga perubahan saldo dapat ditelusuri.
 - Wallet menyimpan saldo tersedia, pending, reserved, dan withdrawn. Akumulasi menggunakan PostgreSQL `BIGINT`; API mengubahnya ke integer JavaScript hanya setelah pemeriksaan rentang aman. Saldo tidak dihitung ulang dari order ketika dashboard dibuka.
-- Pembayaran dan posting ledger/wallet berjalan dalam database transaction. Pembayaran yang menunggu review masuk saldo pending; penerbitan tiket oleh Admin melepasnya ke available hanya sekali. Pembayaran biasa membuat proceeds langsung tersedia pada workflow internal saat ini. Kebijakan ini belum mencerminkan settlement provider.
+- Hasil penjualan tiket masuk saldo tertahan. Setelah tiket terbit, worker melepas saldo tersisa mulai pukul 00.00 WIB pada hari kalender setelah pembayaran. Admin bisa melepas lebih awal di Payout Management. Refund yang sudah direservasi tetap mengikuti proses refund.
+- Jalankan migrasi database sebelum memperbarui API dan worker. Worker memeriksa jadwal setiap 30 detik dan memproses jadwal yang terlewat saat aktif kembali. Jadwal ini berlaku untuk saldo organizer di GOFEST. Transfer bank mengikuti status payout dari Xendit.
 - Laporan event menampilkan penjualan, diskon, fee, refund, proceeds, paid out, dan outstanding. Proceeds **bukan laba bersih EO**, karena biaya produksi event tidak diketahui GOFEST.
 - Saldo current, antrean review/payout, jumlah event, dan peserta adalah kondisi saat ini. Grafik, pencatatan keuangan, transaksi, serta pendaftaran pengguna mengikuti periode yang dipilih. UI memberi keterangan untuk metrik tersebut.
 
@@ -51,7 +52,7 @@ Semua akun masuk melalui `/login`. URL `/organizer/*` tetap tersedia untuk kompa
 1. Creator menyimpan rekening. API selalu mengembalikan nomor rekening dalam bentuk masked.
 2. Pengajuan withdrawal divalidasi terhadap rekening sendiri, minimum tersimpan, dan saldo server. Nominal dari frontend tidak dipercaya sebagai saldo.
 3. Insert idempotency key, reservasi saldo bersyarat, ledger, riwayat status, notifikasi, dan audit berada dalam satu transaksi. Retry tidak membuat request/reservasi kedua; request bersamaan tidak dapat memakai saldo yang sama.
-4. Penolakan mengembalikan reserved ke available satu kali. Persetujuan tetap **APPROVED**, saldo tetap reserved, dan menunggu provider. Tidak ada endpoint simulasi yang menyatakan payout **COMPLETED**.
+4. Penolakan mengembalikan dana ke saldo tersedia satu kali. Setelah admin menyetujui withdrawal Xendit, dana tetap direservasi hingga hasil transfer diterima. Untuk withdrawal yang disetujui secara internal, admin bisa memilih **Kembalikan saldo** setelah memastikan transfer belum dilakukan.
 5. Refund memisahkan komponen harga tiket dan fee. Persetujuan mereservasi dana organizer. Tombol **Simulasikan refund** hanya tersedia di development; simulasi memperbarui ledger, saldo, order, dan status tiket untuk refund penuh tanpa transfer eksternal. Backend menolak simulasi di production.
 
 `PayoutProvider` dan `PayoutInstruction` menyediakan batas integrasi, idempotency, rekening tujuan, currency, dan hasil provider. Provider saat ini `INTERNAL`, dengan `supportsTransfers=false`.
@@ -66,13 +67,13 @@ Representasi `Admin` memakai `User.role`; organizer memakai `OrganizerProfile`; 
 
 ## File utama
 
-- `apps/api/prisma/schema.prisma`, `prisma/dashboard.seed.ts`, `prisma/migrations/*`.
-- `apps/api/src/modules/finance/*`: ledger, analytics/report, rekening/payout, refund, validasi, representasi Rupiah, provider boundary.
-- `apps/api/src/modules/admin/admin-management.service.ts`, `admin-event.routes.ts`, `middleware/auth.ts`.
-- `apps/api/src/modules/workspace/*`, `modules/notifications/inbox.service.ts`.
-- `apps/web/src/pages/workspace/*`, `pages/admin/admin-shell.tsx`, `pages/organizer/organizer-shell.tsx`, `components/layout/workspace-layout.tsx`, `app/router.tsx`.
+- `gofest-be/prisma/schema.prisma`, `prisma/dashboard.seed.ts`, `prisma/migrations/*`.
+- `gofest-be/src/modules/finance/*`: ledger, analytics/report, rekening/payout, refund, validasi, representasi Rupiah, provider boundary.
+- `gofest-be/src/modules/admin/admin-management.service.ts`, `admin-event.routes.ts`, `middleware/auth.ts`.
+- `gofest-be/src/modules/workspace/*`, `modules/notifications/inbox.service.ts`.
+- `gofest-fe/src/pages/workspace/*`, `pages/admin/admin-shell.tsx`, `pages/organizer/organizer-shell.tsx`, `components/layout/workspace-layout.tsx`, `app/router.tsx`.
 - Komponen event/ticket/coupon/staff existing dikembangkan, bukan dibuat ulang untuk setiap role.
-- `apps/api/tests/integration/dashboard-finance.test.ts`, `workspace-management.test.ts`, dan `e2e/tests/dashboard-roles.mjs`.
+- `gofest-be/tests/integration/dashboard-finance.test.ts`, `workspace-management.test.ts`, dan `gofest-fe/e2e/tests/dashboard-roles.mjs`.
 
 ## Verifikasi
 
@@ -81,7 +82,7 @@ pnpm lint
 pnpm typecheck
 pnpm test
 pnpm build
-node e2e/tests/dashboard-roles.mjs
+node gofest-fe/e2e/tests/dashboard-roles.mjs
 ```
 
 Test integrasi memakai `DATABASE_URL_TEST`; database test perlu menerima migrasi yang sama. Browser test membutuhkan API/frontend aktif dan seed demo. Screenshot hasil browser test disimpan di `/tmp/gofest-dashboard-qa`.

@@ -7,7 +7,7 @@ Pengujian dilakukan pada 17 November 2026 (Asia/Jakarta), menggunakan API develo
 | Pemeriksaan      | Bukti                                                                                      | Status                             |
 | ---------------- | ------------------------------------------------------------------------------------------ | ---------------------------------- |
 | CMS API          | `LOG_LEVEL=silent pnpm --filter @gofest/api exec vitest run tests/integration/cms.test.ts` | PASS, 14 test (gate backend final) |
-| Browser CMS      | `node e2e/tests/cms.mjs`                                                                   | PASS                               |
+| Browser CMS      | `node gofest-fe/e2e/tests/cms.mjs`                                                                   | PASS                               |
 | Responsif        | 7 halaman × lebar 1440, 820, 390 px; tidak ada horizontal overflow atau error data         | PASS, 21 pemeriksaan halaman       |
 | Editor responsif | Dialog halaman dibuka pada tiga lebar, setelah animasi selesai; screenshot diperiksa       | PASS                               |
 | Aksesibilitas    | Axe `wcag2a,wcag2aa` pada overview CMS                                                     | PASS, 0 pelanggaran                |
@@ -30,7 +30,7 @@ Pengujian pertama menemukan judul SEO homepage ditambah suffix merek oleh hook h
 
 ## API coverage
 
-`apps/api/tests/integration/cms.test.ts` mencakup pembatasan role, isolasi draft/published, unpublish, optimistic concurrency (termasuk dua publish bersamaan menghasilkan satu 200 dan satu 409), URL tidak aman, slug sistem/duplikat, referensi media, event tidak layak tayang, urutan FeaturedEvent terpisah untuk DRAFT/PUBLISHED, isolasi preview Admin dari draft global, maintenance yang tidak memutus login/dashboard, upload gambar, navigasi, audit log, dan revisi publikasi.
+`gofest-be/tests/integration/cms.test.ts` mencakup pembatasan role, isolasi draft/published, unpublish, optimistic concurrency (termasuk dua publish bersamaan menghasilkan satu 200 dan satu 409), URL tidak aman, slug sistem/duplikat, referensi media, event tidak layak tayang, urutan FeaturedEvent terpisah untuk DRAFT/PUBLISHED, isolasi preview Admin dari draft global, maintenance yang tidak memutus login/dashboard, upload gambar, navigasi, audit log, dan revisi publikasi.
 
 ## Pemulihan data development
 

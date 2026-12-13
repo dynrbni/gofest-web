@@ -36,14 +36,14 @@ importers:
         specifier: ^8.38.0
         version: 8.72.2(eslint@9.39.5(jiti@1.21.7))(typescript@5.9.3)
 
-  apps/api:
+  gofest-be:
     dependencies:
       '@fontsource/noto-sans':
         specifier: ^5.3.0
         version: 5.3.0
       '@gofest/shared':
         specifier: workspace:*
-        version: link:../../packages/shared
+        version: link:../packages/shared
       '@node-rs/argon2':
         specifier: ^2.0.2
         version: 2.2.2
@@ -181,7 +181,7 @@ importers:
         specifier: ^3.2.4
         version: 3.2.7(@types/debug@4.1.13)(@types/node@22.20.5)(jiti@1.21.7)(tsx@4.23.15)(yaml@2.9.1)
 
-  apps/web:
+  gofest-fe:
     dependencies:
       '@fontsource-variable/dm-sans':
         specifier: ^5.3.0
@@ -191,7 +191,7 @@ importers:
         version: 5.2.7
       '@gofest/shared':
         specifier: workspace:*
-        version: link:../../packages/shared
+        version: link:../packages/shared
       '@hookform/resolvers':
         specifier: ^5.1.1
         version: 5.9.2(@standard-schema/spec@1.1.0)(ajv@8.20.0)(react-hook-form@7.92.0(@types/react@19.3.0)(react@19.3.1))(zod@3.25.76)

@@ -232,20 +232,20 @@ Jangan membangun fitur tahap berikutnya sebelum alur MVP stabil.
 Gunakan monorepo sederhana berbasis pnpm workspace:
 
 ```text
-project-root/
-├── apps/
-│   ├── web/                 # Vite + React + Tailwind + shadcn/ui
-│   └── api/                 # Express REST API + Prisma
+gofest-web/
+├── gofest-fe/               # Vite + React + Tailwind + shadcn/ui
+│   └── .env.example
+├── gofest-be/               # Express REST API + Prisma + worker
+│   └── .env.example
 ├── packages/
 │   └── shared/              # Zod schema, shared types, constants
 ├── docs/                    # ERD, API notes, setup/deployment notes
-├── .env.example
 ├── package.json
 ├── pnpm-workspace.yaml
 └── README.md
 ```
 
-Jika workspace menambah kompleksitas yang tidak perlu, struktur frontend/backend terpisah tetap boleh digunakan, tetapi kontrak API dan tipe data harus terdokumentasi.
+Frontend web dan klien mobile memakai REST API backend yang sama. Skema dan tipe lintas aplikasi berada di `packages/shared`.
 
 ### 4.2 Frontend
 
@@ -882,40 +882,10 @@ Sebelum menyerahkan pekerjaan:
 
 ## 13. Development Setup dan Environment
 
-Buat `.env.example` tanpa nilai secret asli. Minimal:
+Salin masing-masing contoh ke `.env` dalam folder yang sama. Langkah instalasi dan migrasi tersedia di [README](../README.md).
 
-```env
-NODE_ENV=development
-PORT=4000
-WEB_URL=http://localhost:5173
-API_URL=http://localhost:4000
-DATABASE_URL=postgresql://postgres:password@localhost:5432/event_ticketing?schema=public
-
-AUTH_ACCESS_TOKEN_SECRET=replace-with-long-random-secret
-AUTH_REFRESH_TOKEN_SECRET=replace-with-long-random-secret
-AUTH_ACCESS_TOKEN_TTL=15m
-AUTH_REFRESH_TOKEN_TTL=7d
-
-PAYMENT_PROVIDER=mock
-PAYMENT_WEBHOOK_SECRET=development-only-secret
-
-EMAIL_PROVIDER=console
-SMTP_HOST=
-SMTP_PORT=
-SMTP_USER=
-SMTP_PASSWORD=
-EMAIL_FROM=
-
-STORAGE_PROVIDER=local
-UPLOAD_DIR=./uploads
-MAX_UPLOAD_SIZE_MB=5
-
-ORDER_RESERVATION_MINUTES=15
-PLATFORM_FEE_TYPE=none
-PLATFORM_FEE_VALUE=0
-```
-
-Nama variabel boleh disesuaikan, tetapi dokumentasikan seluruh variabel yang dipakai. Jangan gunakan default credential ini di production.
+- [Konfigurasi backend](../gofest-be/.env.example) mencakup database, autentikasi, pembayaran, email, storage, dan worker.
+- [Konfigurasi frontend](../gofest-fe/.env.example) mencakup URL API, target proxy, dan HTTPS lokal.
 
 ### 13.1 Script minimum
 
@@ -1020,7 +990,7 @@ Proyek dapat dianggap memenuhi MVP jika:
 - Organizer dan admin dapat mengakses fungsi sesuai permission.
 - Tampilan responsive dan tidak menunjukkan pola visual AI-slop.
 - Tests kritis lulus dan click-through report tersedia.
-- README, `.env.example`, API docs, dan catatan deployment lengkap.
+- README, contoh konfigurasi kedua aplikasi, API docs, dan catatan deployment lengkap.
 - Semua keterbatasan production—terutama payment provider, email provider, storage, domain, dan kebijakan refund—ditulis jelas.
 
 ---

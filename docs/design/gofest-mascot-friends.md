@@ -1,6 +1,6 @@
 # Gofest mascot friends
 
-Generated using the built-in imagegen tool at the user's request for companions for the original mascot. Final asset: `apps/web/public/assets/gofest-mascot-friends.png`, 1536 × 1024 PNG with alpha transparency. The original otter and supplied brand logo remain separate and unchanged.
+Generated using the built-in imagegen tool at the user's request for companions for the original mascot. Final asset: `gofest-fe/public/assets/gofest-mascot-friends.png`, 1536 × 1024 PNG with alpha transparency. The original otter and supplied brand logo remain separate and unchanged.
 
 The new group adds a sky-blue bunny wearing a festival cap and a navy penguin with a tambourine. The central otter retains the blue headphones, wristband and admission ticket. The shared blue palette, navy outlines and expressive faces connect all three to the original character.
 

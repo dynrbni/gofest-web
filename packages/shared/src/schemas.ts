@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { orderCustomerSchema } from './checkout';
+import { orderCustomerSchema, parsePhoneNumberFromString } from './checkout';
 import { CITY_SLUGS } from './cities';
 import {
   DISCOUNT_TYPES,
@@ -35,12 +35,24 @@ export const emailSchema = z
 export const phoneSchema = z
   .string()
   .trim()
-  .max(24)
+  .max(30)
   .optional()
-  .transform((value) => (value ? value.replace(/[\s-]/g, '') : value))
-  .refine((value) => !value || /^(\+62|62|0)8[1-9][0-9]{6,12}$/.test(value), {
-    message: 'Nomor WhatsApp tidak valid',
-  });
+  .transform((value) => {
+    if (!value) return value;
+    const cleaned = value.replace(/[\s()-]/g, '');
+    const parsed = parsePhoneNumberFromString(cleaned, { defaultCountry: 'ID', extract: false });
+    return parsed?.number ?? cleaned;
+  })
+  .refine(
+    (value) => {
+      if (!value) return true;
+      const parsed = parsePhoneNumberFromString(value, { defaultCountry: 'ID', extract: false });
+      return Boolean(parsed?.isPossible());
+    },
+    {
+      message: 'Nomor telepon tidak valid untuk kode negara yang dipilih',
+    },
+  );
 
 export const PASSWORD_PATTERNS = {
   uppercase: /[A-Z]/,
@@ -113,8 +125,19 @@ export const resetPasswordSchema = z.object({
   password: passwordSchema,
 });
 
+export const changePasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1, 'Kata sandi saat ini wajib diisi').max(72),
+    newPassword: passwordSchema,
+  })
+  .refine((value) => value.currentPassword !== value.newPassword, {
+    path: ['newPassword'],
+    message: 'Kata sandi baru harus berbeda dari kata sandi saat ini',
+  });
+
 export const updateProfileSchema = z.object({
   name: z.string().trim().min(2).max(80),
+  username: usernameSchema.optional(),
   phone: phoneSchema,
   avatarKey: z.string().max(300).nullable().optional(),
 });
@@ -398,7 +421,11 @@ export const createOrderSchema = z
       )
       .min(1)
       .max(10),
-    acceptTerms: z.literal(true),
+    acceptTerms: z.literal(true, {
+      errorMap: () => ({
+        message: 'Silakan centang persetujuan Syarat & Ketentuan untuk melanjutkan.',
+      }),
+    }),
     idempotencyKey: z.string().trim().min(8).max(100),
   })
   .superRefine((order, ctx) => {

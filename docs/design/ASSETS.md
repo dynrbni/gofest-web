@@ -5,13 +5,13 @@ Discovery reference images were generated with the built-in ImageGen tool on 202
 ## User-supplied brand assets
 
 - Source: `gofest-logo-blue-transparent.png`, supplied by the user on 2026-11-15, 2192 × 690 RGBA.
-- Website: `apps/web/public/assets/gofest-logo.png`, copied without modifying a pixel or byte. SHA-256: `1d94b77bf92f3e989cd2b063d795ddba92a904d4e49b3b3010420badd28d7e88`.
+- Website: `gofest-fe/public/assets/gofest-logo.png`, copied without modifying a pixel or byte. SHA-256: `1d94b77bf92f3e989cd2b063d795ddba92a904d4e49b3b3010420badd28d7e88`.
 - Icon: crop rectangle `(79, 71, 679, 620)` from the source, excluding the wordmark. The original icon pixels are centered on a transparent 648px square and resized for `favicon-32.png`, `favicon.ico` (16/32/48), `apple-touch-icon.png` (180), and `gofest-icon-192.png` / `gofest-icon-512.png`. No shape was redrawn, no color/gradient was changed, and no background/effect was added.
 - `site.webmanifest` references the 192/512px icons with the supplied white/blue brand colors. It does not introduce offline behavior or a service worker.
 
 | File                                        | Purpose                                                                             |
 | ------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `apps/web/public/images/concert-crowd.webp` | Generic discovery banner and authentication visual; 1440px WebP, approximately 91KB |
+| `gofest-fe/public/images/concert-crowd.webp` | Generic discovery banner and authentication visual; 1440px WebP, approximately 91KB |
 | `docs/design/marketplace-reference.webp`    | Homepage composition reference                                                      |
 | `docs/design/event-detail-reference.webp`   | Event selection and purchasing composition reference                                |
 
@@ -33,7 +33,7 @@ Use case ui-mockup. Single large high fidelity website screenshot 1440x1050 of G
 | --------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | `docs/design/catalog-dropdown-reference.webp` | Downward category menu, horizontal category ribbon, inline filters, and four-column catalog reference   |
 | `docs/design/auth-reference.webp`             | Compact photo/form authentication composition reference                                                 |
-| `apps/web/public/images/city-landmarks.webp`  | Transparent five-landmark sprite used with CSS background positions; no event content or external logos |
+| `gofest-fe/public/images/city-landmarks.webp`  | Transparent five-landmark sprite used with CSS background positions; no event content or external logos |
 
 The catalog reference establishes a white menu below the primary navbar, pastel icon tiles with labels, a subdued backdrop, and a flat filter row. The authentication reference establishes a contained two-column composition, an image approximately half the content width, underlined login/register tabs, and a form without a second surrounding card. The implementation uses existing real event posters rather than the illustrative event posters in the reference image.
 

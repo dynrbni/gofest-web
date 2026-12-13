@@ -2,7 +2,7 @@
 
 Original illustration generated with the built-in imagegen tool on 2026-11-15, at the user's explicit request for a cute, predominantly blue brand mascot.
 
-- Final asset: `apps/web/public/assets/gofest-mascot.png`, 1254 × 1254 PNG with alpha transparency, copied from the generated output without alterations.
+- Final asset: `gofest-fe/public/assets/gofest-mascot.png`, 1254 × 1254 PNG with alpha transparency, copied from the generated output without alterations.
 - Character: blue otter concert buddy with headphones, festival wristband and admission ticket. The otter's face supplies the welcoming gesture; headphones and ticket connect it to event discovery.
 - The existing user-supplied logo PNG and wordmark are retained as separate, unchanged assets.
 - Authentication uses the illustration at up to 380px on desktop and 128–160px on mobile/tablet, preserving its square proportions. Supporting copy is HTML, not baked into the artwork.

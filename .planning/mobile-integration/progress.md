@@ -1,0 +1,6 @@
+- Cloned the requested GitHub repository into `mobile/`.
+- Confirmed the backend database preflight and read the Expo SDK 57 docs.
+- Connected registration and sessions, event discovery, checkout, tickets with QR codes, and profile to the API. Saved events use in-memory state because the backend has no favorites endpoint.
+- Passed 173 backend tests, workspace type checks and builds, mobile lint and dependency checks, and Expo exports for web, Android, and iOS.
+- Retested registration, event details, mock checkout, and QR persistence after reload in Expo Web on a separate QA database.
+- Verified a clean mobile install from the npm lockfile and updated the startup guide for the demo event and SDK-compatible Expo Go installation.

@@ -19,8 +19,8 @@ The approved customer redesign uses a dedicated authenticated layout, Poppins sc
 
 - `pnpm check`: PASS. Repository lint, shared/API/web TypeScript checks, 101 tests across 14 files and API/web production builds pass. The five warnings observed at the initial baseline are no longer present after concurrent work elsewhere in the repository.
 - `pnpm --filter @gofest/api exec vitest run tests/integration/account.test.ts tests/unit/openapi.test.ts`: PASS, eight tests. Coverage includes anonymous denial, another customer's inaccessible orders/tickets, aggregate totals, individual-ticket pagination, used/refunded/cancelled tickets, query validation, impossible calendar dates, Asia/Jakarta inclusive date boundaries, latest-payment status, purchase windows, guest ownership and QR restrictions.
-- `node e2e/tests/customer-dashboard.mjs`: PASS, 40 route/viewport/accessibility combinations: eight routes at 1440, 1024, 768, 390 and 320px. No horizontal overflow or automated accessibility violations on these checks. Real actions cover wallet views/search/reset/dates, payment filters/reload, pending-payment navigation, valid/used-ticket states, print invocation, confirmed QR regeneration, profile validation/persistence, reset request, browser language persistence, logout and protected-route redirects. A deliberately aborted request verifies loading placeholders, recoverable error and retry without mocking successful data.
-- `node e2e/tests/header-account.mjs`: PASS. Public account entry, category/search navigation, dedicated customer menu, keyboard activation, mobile navigation, ID/English, logout, responsive layouts and access protection.
+- `node gofest-fe/e2e/tests/customer-dashboard.mjs`: PASS, 40 route/viewport/accessibility combinations: eight routes at 1440, 1024, 768, 390 and 320px. No horizontal overflow or automated accessibility violations on these checks. Real actions cover wallet views/search/reset/dates, payment filters/reload, pending-payment navigation, valid/used-ticket states, print invocation, confirmed QR regeneration, profile validation/persistence, reset request, browser language persistence, logout and protected-route redirects. A deliberately aborted request verifies loading placeholders, recoverable error and retry without mocking successful data.
+- `node gofest-fe/e2e/tests/header-account.mjs`: PASS. Public account entry, category/search navigation, dedicated customer menu, keyboard activation, mobile navigation, ID/English, logout, responsive layouts and access protection.
 - Browser runtime-error collection during normal customer interactions: zero errors. Intentional failed network requests are used only to verify error recovery.
 - Password reset visibility controls: both password and confirmation toggle from password to text; the existing reset form remains usable at 320px with zero automated accessibility violations. No password request was submitted with the visibility-only inspection token.
 - Manual visual inspection: empty/populated overview on desktop/mobile, populated wallet on mobile, poster proportions, readable ticket layout, actual logo and account-only font/tokens. Reduced motion disables customer animations; keyboard focus is visible. Customer menu/dialog targets are at least 44px.
@@ -44,12 +44,12 @@ The browser fixture is guarded to development plus console mail and an isolated 
 
 ## File summary
 
-- Customer UI: existing `apps/web/src/pages/account/{account-layout,overview,tickets,orders,order-detail,profile}.tsx`; new `account.css`, `account-components.tsx`, `account-data.ts`, `account-filters.tsx`, `account-security.tsx`, `ticket-detail.tsx`, `favorites.tsx`, `settings.tsx`.
-- Routing/font dependency: `apps/web/src/app/router.tsx`, `apps/web/package.json`, `pnpm-lock.yaml`. Existing public/guest ticket routes remain available.
-- Small shared security UI change: `apps/web/src/pages/auth/reset-password.tsx` adds independent visibility toggles and accessible validation to the existing password/confirmation fields.
-- Backend: new `apps/api/src/modules/account/account.{routes,service}.ts`; mounted in `routes/v1/index.ts`; existing order serialization reused via exported `orderInclude`; narrow unpaid/cancelled-event QR guard plus availability metadata in `modules/tickets/ticket.service.ts`.
-- Contracts/docs: `packages/shared/src/account.ts`, shared index export, `apps/api/src/docs/openapi.ts`, approved spec and implementation plan.
-- Verification: `apps/api/tests/integration/account.test.ts`, development-only `apps/api/tests/customer-dashboard-fixture.ts`, `e2e/tests/customer-dashboard.mjs`, adjusted header/account regression and dedicated `.planning/customer-dashboard` records.
+- Customer UI: existing `gofest-fe/src/pages/account/{account-layout,overview,tickets,orders,order-detail,profile}.tsx`; new `account.css`, `account-components.tsx`, `account-data.ts`, `account-filters.tsx`, `account-security.tsx`, `ticket-detail.tsx`, `favorites.tsx`, `settings.tsx`.
+- Routing/font dependency: `gofest-fe/src/app/router.tsx`, `gofest-fe/package.json`, `pnpm-lock.yaml`. Existing public/guest ticket routes remain available.
+- Small shared security UI change: `gofest-fe/src/pages/auth/reset-password.tsx` adds independent visibility toggles and accessible validation to the existing password/confirmation fields.
+- Backend: new `gofest-be/src/modules/account/account.{routes,service}.ts`; mounted in `routes/v1/index.ts`; existing order serialization reused via exported `orderInclude`; narrow unpaid/cancelled-event QR guard plus availability metadata in `modules/tickets/ticket.service.ts`.
+- Contracts/docs: `packages/shared/src/account.ts`, shared index export, `gofest-be/src/docs/openapi.ts`, approved spec and implementation plan.
+- Verification: `gofest-be/tests/integration/account.test.ts`, development-only `gofest-be/tests/customer-dashboard-fixture.ts`, `gofest-fe/e2e/tests/customer-dashboard.mjs`, adjusted header/account regression and dedicated `.planning/customer-dashboard` records.
 
 ## Delivery gate
 
@@ -64,4 +64,4 @@ The browser fixture is guarded to development plus console mail and an isolated 
 | Lifecycle/guest behavior                               | PASS: independent order/payment/ticket states; existing guest access and scanner regression retained                  |
 | Build and regression evidence                          | PASS: `pnpm check`, customer suite and header/account suite                                                           |
 
-Only task-owned files are staged for the redesign. The pre-existing local edit to `apps/web/src/pages/public/checkout-customer-fields.tsx` is preserved outside these commits.
+Only task-owned files are staged for the redesign. The pre-existing local edit to `gofest-fe/src/pages/public/checkout-customer-fields.tsx` is preserved outside these commits.
