@@ -1,6 +1,6 @@
 import type { AuthUser } from '@gofest/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useMemo, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { useLocation, useNavigate, Navigate } from 'react-router-dom';
 import { api, ApiError, setAccessToken } from './api';
 import { AuthContext, useAuth, type AuthContextValue } from './auth-context';
@@ -22,7 +22,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     queryKey: ['me'],
     queryFn: loadMe,
     retry: false,
-    staleTime: 60_000,
+    staleTime: 15_000,
+    refetchOnWindowFocus: true,
   });
 
   const loginMutation = useMutation({
@@ -106,9 +107,21 @@ export function RequireAuth({
   children: ReactNode;
   roles?: AuthUser['roles'];
 }) {
-  const { user, isLoading } = useAuth();
+  const { user, isLoading, refreshMe } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
+  const refreshedForPath = useRef<string | null>(null);
+
+  const missingRole = Boolean(
+    user && roles && !roles.some((role) => user.roles.includes(role)),
+  );
+
+  useEffect(() => {
+    if (!missingRole) return;
+    if (refreshedForPath.current === location.pathname) return;
+    refreshedForPath.current = location.pathname;
+    void refreshMe();
+  }, [missingRole, location.pathname, refreshMe]);
 
   if (isLoading) {
     return <PageLoading label="Memeriksa sesi" />;
@@ -119,7 +132,7 @@ export function RequireAuth({
     return <Navigate to={`/login?next=${next}`} replace />;
   }
 
-  if (roles && !roles.some((role) => user.roles.includes(role))) {
+  if (missingRole) {
     return (
       <main className="container flex min-h-[70vh] max-w-2xl flex-col items-start justify-center py-16">
         <p className="text-xs font-medium tracking-[0.14em] text-olive">Akses terbatas</p>

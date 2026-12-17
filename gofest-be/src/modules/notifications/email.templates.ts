@@ -293,6 +293,129 @@ export function renderEmail(
         text: `Event ${payload.eventTitle} dibatalkan. Pesanan ${payload.orderCode} akan ditinjau untuk pengembalian dana. Alasan: ${payload.reason ?? 'Tidak disebutkan'}.`,
       };
     }
+    case 'ORGANIZER_APPLICATION_SUBMITTED': {
+      const name = String(payload.name ?? 'Pengguna Gofest');
+      const organizationName = String(payload.organizationName ?? 'Organisasi Kamu');
+      const slug = String(payload.slug ?? '');
+      const submittedAtFormatted = String(payload.submittedAtFormatted ?? '');
+      const statusUrl = String(payload.statusUrl ?? '');
+      const body = `<p style="margin:0 0 14px 0;">Halo ${escapeHtml(name)},</p>
+        <p style="margin:0 0 16px 0;">Pengajuan kamu untuk menjadi Partner Event Organizer (EO) di Gofest sudah kami terima dan masuk ke antrean peninjauan Admin.</p>
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="width:100%;margin:0 0 18px 0;background-color:#F4F7FC;border:1px solid #D9E4F5;border-radius:10px;">
+          <tr>
+            <td style="padding:16px 18px;font-size:14px;line-height:1.7;color:#344054;">
+              Nama Organisasi: <strong style="color:#101828;">${escapeHtml(organizationName)}</strong><br />
+              ${slug ? `Username Organizer: <strong style="color:#101828;">@${escapeHtml(slug)}</strong><br />` : ''}${submittedAtFormatted ? `Tanggal Pengajuan: <strong style="color:#101828;">${escapeHtml(submittedAtFormatted)}</strong><br />` : ''}Status: <strong style="color:#0052CC;">Menunggu Review Admin</strong>
+            </td>
+          </tr>
+        </table>
+        <p style="margin:0 0 8px 0;">Tim Admin atau Superadmin Gofest akan meninjau data pengajuan kamu. Kami akan mengirimkan email kembali segera setelah keputusan peninjauan selesai.</p>
+        ${statusUrl ? button('Lihat status pengajuan', statusUrl) : ''}`;
+
+      return {
+        html: layout(
+          'Pengajuan partner Gofest diterima',
+          body,
+          `Pengajuan Event Organizer untuk ${organizationName} sudah diterima dan menunggu review Admin.`,
+          options,
+        ),
+        text: [
+          'Pengajuan partner Gofest diterima',
+          '',
+          `Halo ${name},`,
+          '',
+          `Pengajuan kamu untuk menjadi Partner Event Organizer (EO) atas nama "${organizationName}" sudah kami terima dan sedang menunggu review Admin atau Superadmin Gofest.`,
+          ...(slug ? [`Username Organizer: @${slug}`] : []),
+          ...(submittedAtFormatted ? [`Tanggal Pengajuan: ${submittedAtFormatted}`] : []),
+          'Status: Menunggu Review Admin',
+          '',
+          'Kami akan mengirimkan email pemberitahuan segera setelah proses review selesai.',
+          ...(statusUrl ? ['', `Cek status pengajuan: ${statusUrl}`] : []),
+        ].join('\n'),
+      };
+    }
+    case 'ORGANIZER_APPLICATION_APPROVED': {
+      const name = String(payload.name ?? 'Pengguna Gofest');
+      const organizationName = String(payload.organizationName ?? 'Organisasi Kamu');
+      const note = typeof payload.note === 'string' && payload.note.trim() ? payload.note.trim() : null;
+      const dashboardUrl = String(payload.dashboardUrl ?? '');
+      const body = `<p style="margin:0 0 14px 0;">Halo ${escapeHtml(name)},</p>
+        <p style="margin:0 0 16px 0;">Selamat! Pengajuan kamu untuk menjadi Partner Event Organizer (EO) di Gofest telah <strong style="color:#067647;">disetujui</strong>.</p>
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="width:100%;margin:0 0 18px 0;background-color:#ECFDF3;border:1px solid #ABEFC6;border-radius:10px;">
+          <tr>
+            <td style="padding:16px 18px;font-size:14px;line-height:1.7;color:#067647;">
+              Organisasi: <strong style="color:#054F31;">${escapeHtml(organizationName)}</strong><br />
+              Status Akun: <strong style="color:#054F31;">Aktif sebagai Event Organizer (EO)</strong>${note ? `<br />Catatan Admin: <span style="color:#065F46;">${escapeHtml(note)}</span>` : ''}
+            </td>
+          </tr>
+        </table>
+        <p style="margin:0 0 8px 0;">Role akun Gofest kamu sudah berubah secara otomatis menjadi Event Organizer. Sekarang kamu dapat membuka dashboard EO untuk membuat event, mengatur tipe tiket, dan memantau penjualan.</p>
+        ${dashboardUrl ? button('Buka Dashboard EO', dashboardUrl) : ''}`;
+
+      return {
+        html: layout(
+          'Pengajuan Event Organizer disetujui',
+          body,
+          `Selamat, pengajuan Event Organizer untuk ${organizationName} disetujui dan role akun kamu kini menjadi EO.`,
+          options,
+        ),
+        text: [
+          'Pengajuan Event Organizer disetujui',
+          '',
+          `Halo ${name},`,
+          '',
+          `Selamat! Pengajuan partner Event Organizer untuk "${organizationName}" telah disetujui.`,
+          'Role akun Gofest kamu sudah berubah otomatis menjadi Event Organizer (EO).',
+          ...(note ? [`Catatan Admin: ${note}`] : []),
+          '',
+          'Kamu sekarang dapat masuk ke Dashboard EO untuk membuat event dan mengelola penjualan tiket.',
+          ...(dashboardUrl ? ['', `Buka Dashboard EO: ${dashboardUrl}`] : []),
+        ].join('\n'),
+      };
+    }
+    case 'ORGANIZER_APPLICATION_REJECTED': {
+      const name = String(payload.name ?? 'Pengguna Gofest');
+      const organizationName = String(payload.organizationName ?? 'Organisasi Kamu');
+      const reason = String(payload.reason ?? 'Pengajuan belum memenuhi kriteria verifikasi partner Gofest.');
+      const blockedUntilFormatted = String(payload.reapplyBlockedUntilFormatted ?? '');
+      const banMonths = Number(payload.banMonths ?? 6);
+      const body = `<p style="margin:0 0 14px 0;">Halo ${escapeHtml(name)},</p>
+        <p style="margin:0 0 16px 0;">Terima kasih telah mengajukan diri sebagai Partner Event Organizer (EO) di Gofest. Setelah dilakukan peninjauan, pengajuan untuk <strong style="color:#101828;">${escapeHtml(organizationName)}</strong> belum dapat kami setujui saat ini.</p>
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="width:100%;margin:0 0 18px 0;background-color:#FEF3F2;border:1px solid #FECDCA;border-radius:10px;">
+          <tr>
+            <td style="padding:16px 18px;font-size:14px;line-height:1.7;color:#912018;">
+              Status Pengajuan: <strong style="color:#7A271A;">Ditolak</strong><br />
+              Alasan Penolakan: <strong style="color:#7A271A;">${escapeHtml(reason)}</strong><br />
+              Role Akun: <strong style="color:#7A271A;">Tetap Pengguna Biasa (USER)</strong>${blockedUntilFormatted ? `<br />Masa Ban Pengajuan EO: <strong style="color:#7A271A;">${escapeHtml(banMonths)} bulan (dapat mengajukan lagi mulai ${escapeHtml(blockedUntilFormatted)})</strong>` : `<br />Masa Ban Pengajuan EO: <strong style="color:#7A271A;">${escapeHtml(banMonths)} bulan</strong>`}
+            </td>
+          </tr>
+        </table>
+        <p style="margin:0 0 10px 0;">Sesuai kebijakan verifikasi partner Gofest, akun yang pengajuannya ditolak tetap memiliki role pengguna biasa dan tidak dapat mengajukan permohonan Event Organizer kembali selama ${escapeHtml(banMonths)} bulan${blockedUntilFormatted ? ` (hingga ${escapeHtml(blockedUntilFormatted)})` : ''}.</p>
+        <p style="margin:0;font-size:13px;color:#475467;">Kamu tetap dapat menggunakan akun Gofest seperti biasa untuk menjelajahi dan membeli tiket event.</p>`;
+
+      return {
+        html: layout(
+          'Pengajuan Event Organizer ditolak',
+          body,
+          `Pengajuan Event Organizer untuk ${organizationName} ditolak. Role akun tetap USER dengan masa ban pengajuan ulang ${banMonths} bulan.`,
+          options,
+        ),
+        text: [
+          'Pengajuan Event Organizer ditolak',
+          '',
+          `Halo ${name},`,
+          '',
+          `Pengajuan partner Event Organizer untuk "${organizationName}" belum dapat disetujui.`,
+          `Alasan Penolakan: ${reason}`,
+          'Role Akun: Tetap Pengguna Biasa (USER)',
+          blockedUntilFormatted
+            ? `Masa Ban Pengajuan EO: ${banMonths} bulan. Kamu tidak dapat mengajukan menjadi EO lagi hingga ${blockedUntilFormatted}.`
+            : `Masa Ban Pengajuan EO: ${banMonths} bulan.`,
+          '',
+          'Kamu tetap dapat menggunakan akun Gofest seperti biasa untuk membeli tiket event.',
+        ].join('\n'),
+      };
+    }
     default: {
       const html = layout(
         'Informasi Gofest',

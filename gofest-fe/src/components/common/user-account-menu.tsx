@@ -1,6 +1,15 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Heart, House, LogOut, ReceiptText, Settings, Ticket, UserRound } from 'lucide-react';
+import {
+  Handshake,
+  Heart,
+  House,
+  LogOut,
+  ReceiptText,
+  Settings,
+  Ticket,
+  UserRound,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '@/lib/auth';
 import { errorMessage } from '@/lib/api';
@@ -21,11 +30,15 @@ export function UserAccountMenu() {
   const { t } = useLanguage();
   const navigate = useNavigate();
   const [leaving, setLeaving] = useState(false);
+  const isAdmin = Boolean(user?.roles.some((role) => ['ADMIN', 'SUPERADMIN'].includes(role)));
+  const isOrganizer = Boolean(
+    user?.roles.some((role) => ['ORGANIZER', 'CREATOR'].includes(role)),
+  );
   const links = [
     {
-      to: user?.roles.some((role) => ['ADMIN', 'SUPERADMIN'].includes(role))
+      to: isAdmin
         ? '/admin/dashboard'
-        : user?.roles.includes('CREATOR') || user?.roles.includes('ORGANIZER')
+        : isOrganizer
           ? '/creator/dashboard'
           : user?.roles.includes('STAFF')
             ? '/staff/events'
@@ -33,6 +46,9 @@ export function UserAccountMenu() {
       label: 'Dashboard',
       icon: House,
     },
+    ...(!isAdmin && !isOrganizer
+      ? [{ to: '/organizer/apply', label: t('Jadi Partner Kami', 'Partner with us'), icon: Handshake }]
+      : []),
     { to: '/account/tickets', label: t('Tiket Saya', 'My Tickets'), icon: Ticket },
     { to: '/account/orders', label: t('Riwayat Pesanan', 'Order History'), icon: ReceiptText },
     { to: '/account/favorites', label: t('Event Favorit', 'Favorite Events'), icon: Heart },

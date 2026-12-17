@@ -4,9 +4,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Search } from 'lucide-react';
 import { api, apiPage, errorMessage } from '@/lib/api';
-import { formatDateTime } from '@/lib/format';
+import { formatDateLong, formatDateTime } from '@/lib/format';
 import { useDebouncedValue, useDocumentTitle } from '@/lib/hooks';
-import type { AdminOrganizer } from '@/lib/models';
+import type { AdminOrganizer, EmailDeliveryStatus } from '@/lib/models';
 import { pageMeta } from '@/lib/queries';
 import { Pagination } from '@/components/common/pagination';
 import { EmptyState, ErrorState, Field, LoadingState } from '@/components/common/states';
@@ -20,17 +20,40 @@ import {
   DialogDescription,
 } from '@/components/ui/dialog';
 
+const STATUS_FILTERS = [
+  { value: '', label: 'Semua' },
+  { value: 'PENDING', label: 'Menunggu Review' },
+  { value: 'ACTIVE', label: 'Aktif (EO)' },
+  { value: 'REJECTED', label: 'Ditolak' },
+  { value: 'SUSPENDED', label: 'Ditangguhkan' },
+] as const;
+
+function statusLabel(status: AdminOrganizer['status']) {
+  switch (status) {
+    case 'ACTIVE':
+      return 'Aktif';
+    case 'PENDING':
+      return 'Menunggu Review';
+    case 'REJECTED':
+      return 'Ditolak';
+    case 'SUSPENDED':
+      return 'Ditangguhkan';
+    default:
+      return status;
+  }
+}
+
 export function AdminOrganizersPage() {
-  useDocumentTitle('Moderasi Organizer · Super Admin');
+  useDocumentTitle('Moderasi Organizer · Admin');
   const [searchParams, setSearchParams] = useSearchParams();
   const queryClient = useQueryClient();
 
   const page = Math.max(1, Number(searchParams.get('page') ?? '1'));
+  const statusFilter = searchParams.get('status') ?? '';
   const initialQ = searchParams.get('q') ?? '';
   const [search, setSearch] = useState(initialQ);
   const debouncedSearch = useDebouncedValue(search, 400);
 
-  // Review modal state
   const [reviewModal, setReviewModal] = useState<{
     organizer: AdminOrganizer;
     action: 'ACTIVE' | 'REJECTED' | 'SUSPENDED';
@@ -39,10 +62,15 @@ export function AdminOrganizersPage() {
   const [submitting, setSubmitting] = useState(false);
 
   const organizersQuery = useQuery({
-    queryKey: ['admin-organizers', page, debouncedSearch],
+    queryKey: ['admin-organizers', page, statusFilter, debouncedSearch],
     queryFn: () =>
       apiPage<AdminOrganizer>('/admin/organizers', {
-        query: { page, limit: 10, q: debouncedSearch.trim() || undefined },
+        query: {
+          page,
+          limit: 10,
+          status: statusFilter || undefined,
+          q: debouncedSearch.trim() || undefined,
+        },
       }),
   });
 
@@ -52,6 +80,14 @@ export function AdminOrganizersPage() {
   function setPage(newPage: number) {
     const next = new URLSearchParams(searchParams);
     next.set('page', String(newPage));
+    setSearchParams(next);
+  }
+
+  function setStatus(nextStatus: string) {
+    const next = new URLSearchParams(searchParams);
+    next.delete('page');
+    if (nextStatus) next.set('status', nextStatus);
+    else next.delete('status');
     setSearchParams(next);
   }
 
@@ -66,7 +102,10 @@ export function AdminOrganizersPage() {
 
     setSubmitting(true);
     try {
-      await api(`/admin/organizers/${organizer.id}/status`, {
+      const response = await api<{
+        organizer: AdminOrganizer;
+        emailDelivery?: EmailDeliveryStatus | null;
+      }>(`/admin/organizers/${organizer.id}/status`, {
         method: 'PATCH',
         body: {
           status: action,
@@ -75,7 +114,22 @@ export function AdminOrganizersPage() {
       });
       await queryClient.invalidateQueries({ queryKey: ['admin-organizers'] });
       await queryClient.invalidateQueries({ queryKey: ['admin-dashboard'] });
-      toast.success(`Status organizer diperbarui menjadi ${action}`);
+
+      if (response.emailDelivery?.status === 'FAILED') {
+        toast.warning(
+          `Status organizer diperbarui menjadi ${statusLabel(action)}, namun email ke ${organizer.user.email} gagal dikirim: ${response.emailDelivery.error ?? 'periksa konfigurasi Resend.'}`,
+        );
+      } else if (action === 'ACTIVE') {
+        toast.success(
+          `Organizer disetujui. Role ${organizer.user.name} otomatis menjadi EO dan email persetujuan telah dikirim.`,
+        );
+      } else if (action === 'REJECTED') {
+        toast.success(
+          `Pengajuan ditolak. Role tetap USER, ban pengajuan EO 6 bulan aktif, dan email penolakan telah dikirim.`,
+        );
+      } else {
+        toast.success(`Status organizer diperbarui menjadi ${statusLabel(action)}`);
+      }
       setReviewModal(null);
       setReviewNote('');
     } catch (err) {
@@ -93,7 +147,8 @@ export function AdminOrganizersPage() {
             Moderasi Penyelenggara (Organizer)
           </h1>
           <p className="mt-1 text-xs text-muted-foreground">
-            Verifikasi dan review profil organizer sebelum mereka dapat menerbitkan acara ke publik
+            Tinjau pengajuan partner EO. Persetujuan mengubah role ke EO otomatis; penolakan
+            mempertahankan role USER dengan ban pengajuan ulang 6 bulan.
           </p>
         </div>
 
@@ -113,10 +168,32 @@ export function AdminOrganizersPage() {
               else next.delete('q');
               setSearchParams(next);
             }}
-            placeholder="Cari nama organisasi atau slug..."
-            className="h-9 w-full rounded-md border border-ink/20 bg-card pl-9 pr-3 text-xs outline-none placeholder:text-muted-foreground focus-visible:border-ink"
+            placeholder="Cari nama organisasi, username, atau email..."
+            className="h-10 w-full rounded-md border border-ink/20 bg-card pl-9 pr-3 text-xs outline-none placeholder:text-muted-foreground focus-visible:border-ink"
           />
         </div>
+      </div>
+
+      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Filter status organizer">
+        {STATUS_FILTERS.map((item) => {
+          const active = statusFilter === item.value;
+          return (
+            <button
+              key={item.value || 'ALL'}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setStatus(item.value)}
+              className={`min-h-9 rounded-lg border px-3.5 text-xs font-medium transition-colors ${
+                active
+                  ? 'border-[#0052CC] bg-[#0052CC] text-white'
+                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              {item.label}
+            </button>
+          );
+        })}
       </div>
 
       {organizersQuery.isLoading ? (
@@ -127,8 +204,8 @@ export function AdminOrganizersPage() {
         <EmptyState
           title="Tidak ada organizer ditemukan"
           description={
-            debouncedSearch
-              ? 'Tidak ada organizer yang sesuai dengan kata kunci pencarian.'
+            debouncedSearch || statusFilter
+              ? 'Tidak ada pengajuan organizer yang sesuai dengan filter saat ini.'
               : 'Belum ada organizer yang mendaftar di platform.'
           }
         />
@@ -147,41 +224,59 @@ export function AdminOrganizersPage() {
                   <th className="px-4 py-3">Pemilik / Akun</th>
                   <th className="px-4 py-3 text-center">Acara</th>
                   <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3">Tanggal Daftar</th>
+                  <th className="px-4 py-3">Tanggal</th>
                   <th className="px-4 py-3 text-right">Moderasi</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-warm-border text-ink">
                 {organizers.map((org) => (
                   <tr key={org.id} className="hover:bg-warm-muted/20">
-                    <td className="px-4 py-3">
+                    <td className="max-w-xs px-4 py-3">
                       <p className="font-medium text-ink">{org.organizationName}</p>
-                      <p className="text-[11px] text-muted-foreground font-mono">
-                        /organizers/{org.slug}
-                      </p>
+                      <p className="font-mono text-[11px] text-muted-foreground">@{org.slug}</p>
+                      {org.description ? (
+                        <p className="mt-1 line-clamp-2 text-[11px] text-slate-500">
+                          {org.description}
+                        </p>
+                      ) : null}
                     </td>
                     <td className="px-4 py-3">
                       <p className="font-medium">{org.user?.name ?? '-'}</p>
                       <p className="text-[11px] text-muted-foreground">{org.user?.email}</p>
+                      {org.user?.role ? (
+                        <span className="mt-1 inline-block rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-700">
+                          Role: {org.user.role === 'CREATOR' ? 'EO (CREATOR)' : org.user.role}
+                        </span>
+                      ) : null}
                     </td>
                     <td className="px-4 py-3 text-center font-medium tabular-nums">
                       {org._count?.events ?? 0}
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="max-w-xs px-4 py-3">
                       <span
                         className={`inline-block rounded px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider ${
                           org.status === 'ACTIVE'
-                            ? 'bg-olive/15 text-olive'
+                            ? 'bg-emerald-100 text-emerald-900'
                             : org.status === 'PENDING'
                               ? 'bg-amber-100 text-amber-900'
-                              : 'bg-red-100 text-red-900'
+                              : 'bg-rose-100 text-rose-900'
                         }`}
                       >
-                        {org.status}
+                        {statusLabel(org.status)}
                       </span>
+                      {org.status === 'REJECTED' && org.reapplyBlockedUntil ? (
+                        <p className="mt-1 text-[11px] font-medium text-rose-700">
+                          Ban EO s/d {formatDateLong(org.reapplyBlockedUntil)}
+                        </p>
+                      ) : null}
+                      {org.reviewNote ? (
+                        <p className="mt-0.5 line-clamp-2 text-[11px] text-slate-500">
+                          Catatan: {org.reviewNote}
+                        </p>
+                      ) : null}
                     </td>
-                    <td className="px-4 py-3 text-muted-foreground">
-                      {formatDateTime(org.createdAt)}
+                    <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">
+                      {formatDateTime(org.updatedAt ?? org.createdAt)}
                     </td>
                     <td className="px-4 py-3 text-right">
                       <div className="flex items-center justify-end gap-1.5">
@@ -193,7 +288,7 @@ export function AdminOrganizersPage() {
                                 setReviewModal({ organizer: org, action: 'ACTIVE' });
                                 setReviewNote('');
                               }}
-                              className="rounded bg-olive px-2 py-1 text-[11px] font-medium text-paper hover:bg-olive/90"
+                              className="rounded bg-[#0052CC] px-2.5 py-1.5 text-[11px] font-medium text-white hover:bg-[#003D97]"
                             >
                               Setujui
                             </button>
@@ -203,7 +298,7 @@ export function AdminOrganizersPage() {
                                 setReviewModal({ organizer: org, action: 'REJECTED' });
                                 setReviewNote('');
                               }}
-                              className="rounded border border-brick px-2 py-1 text-[11px] font-medium text-brick hover:bg-brick/10"
+                              className="rounded border border-brick px-2.5 py-1.5 text-[11px] font-medium text-brick hover:bg-brick/10"
                             >
                               Tolak
                             </button>
@@ -226,7 +321,7 @@ export function AdminOrganizersPage() {
                               setReviewModal({ organizer: org, action: 'ACTIVE' });
                               setReviewNote('');
                             }}
-                            className="text-[11px] font-medium text-olive hover:underline"
+                            className="text-[11px] font-medium text-[#0052CC] hover:underline"
                           >
                             Aktifkan Kembali
                           </button>
@@ -243,30 +338,49 @@ export function AdminOrganizersPage() {
         </div>
       )}
 
-      {/* Review Dialog */}
       <Dialog open={Boolean(reviewModal)} onOpenChange={(open) => !open && setReviewModal(null)}>
-        <DialogContent className="max-w-md bg-paper border-warm-border">
+        <DialogContent className="max-w-md border-warm-border bg-paper">
           <DialogHeader>
             <DialogTitle>
               {reviewModal?.action === 'ACTIVE'
-                ? 'Setujui Organizer'
+                ? 'Setujui Event Organizer'
                 : reviewModal?.action === 'REJECTED'
-                  ? 'Tolak Pengajuan Organizer'
+                  ? 'Tolak Pengajuan Event Organizer'
                   : 'Suspend Akun Organizer'}
             </DialogTitle>
             <DialogDescription>
-              Organisasi: <strong>{reviewModal?.organizer.organizationName}</strong>
+              Organisasi: <strong>{reviewModal?.organizer.organizationName}</strong> (
+              {reviewModal?.organizer.user.email})
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4 pt-2">
+            {reviewModal?.action === 'ACTIVE' ? (
+              <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs leading-5 text-emerald-950">
+                Persetujuan akan mengubah role akun secara otomatis menjadi{' '}
+                <strong>Event Organizer (EO)</strong> dan mengirim email persetujuan ke{' '}
+                <strong>{reviewModal.organizer.user.email}</strong>.
+              </div>
+            ) : reviewModal?.action === 'REJECTED' ? (
+              <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs leading-5 text-rose-950">
+                Penolakan akan mempertahankan role akun sebagai <strong>USER</strong>, mengirim
+                email penolakan ke <strong>{reviewModal.organizer.user.email}</strong>, dan{' '}
+                <strong>memblokir pengajuan EO ulang selama 6 bulan</strong>.
+              </div>
+            ) : (
+              <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-950">
+                Penangguhan akan menonaktifkan akses organizer dan mencabut sesi login aktif akun
+                tersebut.
+              </div>
+            )}
+
             <Field
               label="Catatan / Alasan Moderasi"
               htmlFor="reviewNote"
               hint={
                 reviewModal?.action === 'ACTIVE'
-                  ? 'Opsional, catatan persetujuan untuk audit log'
-                  : 'Wajib diisi, alasan penolakan/penangguhan akan dikirim dan dicatat'
+                  ? 'Opsional, akan dicantumkan di email persetujuan dan audit log'
+                  : 'Wajib diisi, alasan penolakan atau penangguhan akan dikirim ke email pengguna'
               }
               required={reviewModal?.action !== 'ACTIVE'}
             >
@@ -274,7 +388,7 @@ export function AdminOrganizersPage() {
                 id="reviewNote"
                 value={reviewNote}
                 onChange={(e) => setReviewNote(e.target.value)}
-                placeholder="Tuliskan alasan..."
+                placeholder="Tuliskan catatan atau alasan..."
               />
             </Field>
 
@@ -286,7 +400,11 @@ export function AdminOrganizersPage() {
                 type="button"
                 onClick={handleSubmitReview}
                 disabled={submitting}
-                className={reviewModal?.action !== 'ACTIVE' ? 'bg-brick hover:bg-brick/90' : ''}
+                className={
+                  reviewModal?.action !== 'ACTIVE'
+                    ? 'bg-brick hover:bg-brick/90'
+                    : 'bg-[#0052CC] hover:bg-[#003D97]'
+                }
               >
                 {submitting ? 'Menyimpan...' : 'Konfirmasi Status'}
               </Button>

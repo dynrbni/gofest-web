@@ -21,8 +21,8 @@ organizerRouter.post(
   requireAuth,
   validate(organizerApplicationSchema),
   async (req, res) => {
-    const profile = await applyAsOrganizer(req.auth!.userId, req.body, req);
-    return created(res, { organizer: profile });
+    const { organizer, emailDelivery } = await applyAsOrganizer(req.auth!.userId, req.body, req);
+    return created(res, { organizer, emailDelivery });
   },
 );
 

@@ -171,18 +171,29 @@ export function OrganizerSettingsPage() {
             />
           </Field>
           <Field
-            label="Slug URL Organisasi"
+            label="Username Organizer"
             htmlFor="orgSlug"
-            hint={`Tautan profil publik: /organizers/${slug}`}
+            hint={`Tautan profil publik: /organizers/${slug.trim().replace(/^@+/, '') || 'username_kamu'}`}
             required
             error={errors.slug}
           >
-            <Input
-              id="orgSlug"
-              value={slug}
-              onChange={(event) => setSlug(event.target.value)}
-              required
-            />
+            <div className="relative flex items-center">
+              <span
+                className="pointer-events-none absolute left-3 select-none text-sm font-medium text-slate-400"
+                aria-hidden
+              >
+                @
+              </span>
+              <Input
+                id="orgSlug"
+                value={slug}
+                onChange={(event) =>
+                  setSlug(event.target.value.replace(/^@+/, '').toLowerCase())
+                }
+                className="pl-7"
+                required
+              />
+            </div>
           </Field>
           <Field label="Deskripsi Profil" htmlFor="orgDesc" error={errors.description}>
             <Textarea

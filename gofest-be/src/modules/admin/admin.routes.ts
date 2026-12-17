@@ -75,8 +75,13 @@ adminRouter.get('/organizers/:id', async (req, res) => {
 });
 
 adminRouter.patch('/organizers/:id/status', validate(organizerReviewSchema), async (req, res) => {
-  const organizer = await reviewOrganizer(req.params.id!, req.body, req.auth!.userId, req);
-  return ok(res, { organizer });
+  const { organizer, emailDelivery } = await reviewOrganizer(
+    req.params.id!,
+    req.body,
+    req.auth!.userId,
+    req,
+  );
+  return ok(res, { organizer, emailDelivery });
 });
 
 adminRouter.get('/events', validate(eventManageQuerySchema, 'query'), async (req, res) => {

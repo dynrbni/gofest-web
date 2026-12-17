@@ -8,11 +8,23 @@ import type {
   OrderListQuery,
 } from '@gofest/shared';
 import { prisma } from '../../lib/prisma';
+import { env } from '../../config/env';
 import { writeAudit } from '../../lib/audit';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../../lib/errors';
 import { fulfillOrder } from '../orders/order.service';
 import { cancelEventAsAdmin } from '../events/event.service';
 import { notifyUser } from '../notifications/inbox.service';
+import {
+  deliverEmailNow,
+  enqueueEmail,
+  type EmailDeliveryResult,
+} from '../notifications/email.service';
+import {
+  ORGANIZER_REJECTION_BAN_MONTHS,
+  addCalendarMonths,
+  formatJakartaLongDate,
+  resolveOrganizerReapplyBlockedUntil,
+} from '../organizers/organizer-ban';
 
 export async function getAdminDashboard() {
   const [
@@ -298,19 +310,22 @@ export async function listAdminOrganizers(query: AdminOrganizerQuery) {
     prisma.organizerProfile.count({ where }),
     prisma.organizerProfile.findMany({
       where,
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ updatedAt: 'desc' }, { createdAt: 'desc' }],
       skip: (query.page - 1) * query.limit,
       take: query.limit,
       include: {
         user: {
-          select: { id: true, name: true, email: true, phone: true, status: true },
+          select: { id: true, name: true, email: true, phone: true, role: true, status: true },
         },
         _count: { select: { events: true } },
       },
     }),
   ]);
   return {
-    data: organizers,
+    data: organizers.map((org) => ({
+      ...org,
+      reapplyBlockedUntil: resolveOrganizerReapplyBlockedUntil(org),
+    })),
     meta: {
       page: query.page,
       limit: query.limit,
@@ -324,7 +339,7 @@ export async function getAdminOrganizer(organizerId: string) {
   const organizer = await prisma.organizerProfile.findUnique({
     where: { id: organizerId },
     include: {
-      user: { select: { id: true, name: true, email: true, phone: true, status: true } },
+      user: { select: { id: true, name: true, email: true, phone: true, role: true, status: true } },
       events: {
         orderBy: { createdAt: 'desc' },
         take: 20,
@@ -342,7 +357,10 @@ export async function getAdminOrganizer(organizerId: string) {
     },
   });
   if (!organizer) throw new NotFoundError('Organizer tidak ditemukan', 'ORGANIZER_NOT_FOUND');
-  return organizer;
+  return {
+    ...organizer,
+    reapplyBlockedUntil: resolveOrganizerReapplyBlockedUntil(organizer),
+  };
 }
 
 export async function reviewOrganizer(
@@ -350,10 +368,13 @@ export async function reviewOrganizer(
   input: { status: 'PENDING' | 'ACTIVE' | 'REJECTED' | 'SUSPENDED'; note?: string },
   adminId: string,
   req: Request,
-) {
+): Promise<{
+  organizer: Awaited<ReturnType<typeof getAdminOrganizer>>;
+  emailDelivery: EmailDeliveryResult | null;
+}> {
   const organizer = await prisma.organizerProfile.findUnique({
     where: { id: organizerId },
-    include: { user: { select: { id: true, status: true, role: true } } },
+    include: { user: { select: { id: true, name: true, email: true, status: true, role: true } } },
   });
   if (!organizer) throw new NotFoundError('Organizer tidak ditemukan', 'ORGANIZER_NOT_FOUND');
   if (['ADMIN', 'SUPERADMIN'].includes(organizer.user.role))
@@ -365,6 +386,12 @@ export async function reviewOrganizer(
     );
   }
 
+  const now = new Date();
+  const reapplyBlockedUntil =
+    input.status === 'REJECTED' ? addCalendarMonths(now, ORGANIZER_REJECTION_BAN_MONTHS) : null;
+
+  let queuedEmailId: string | null = null;
+
   await prisma.$transaction(async (tx) => {
     await tx.organizerProfile.update({
       where: { id: organizerId },
@@ -372,38 +399,116 @@ export async function reviewOrganizer(
         status: input.status,
         reviewNote: input.note ?? null,
         reviewedByUserId: adminId,
-        reviewedAt: new Date(),
+        reviewedAt: now,
+        reapplyBlockedUntil:
+          input.status === 'REJECTED'
+            ? reapplyBlockedUntil
+            : input.status === 'ACTIVE'
+              ? null
+              : organizer.reapplyBlockedUntil,
       },
     });
-    if (input.status === 'ACTIVE')
+
+    if (input.status === 'ACTIVE') {
       await tx.user.updateMany({
         where: { id: organizer.userId, role: 'USER' },
         data: { role: 'CREATOR' },
       });
-    if (input.status === 'SUSPENDED' || input.status === 'REJECTED') {
+      await notifyUser(tx, {
+        userId: organizer.userId,
+        category: 'ORGANIZER',
+        title: 'Pengajuan partner disetujui',
+        message: `Selamat, ${organizer.organizationName} disetujui. Role akun kamu kini menjadi Event Organizer (EO).`,
+        href: '/creator/dashboard',
+      });
+      const queued = await enqueueEmail(
+        {
+          to: organizer.user.email,
+          subject: 'Pengajuan Event Organizer Gofest Disetujui',
+          template: 'ORGANIZER_APPLICATION_APPROVED',
+          payload: {
+            name: organizer.user.name,
+            organizationName: organizer.organizationName,
+            note: input.note ?? null,
+            dashboardUrl: `${env.WEB_URL}/creator/dashboard`,
+          },
+        },
+        tx,
+      );
+      queuedEmailId = queued.id;
+    }
+
+    if (input.status === 'REJECTED') {
+      const blockedFormatted = formatJakartaLongDate(reapplyBlockedUntil!);
+      await tx.user.updateMany({
+        where: { id: organizer.userId, role: { notIn: ['ADMIN', 'SUPERADMIN'] } },
+        data: { role: 'USER' },
+      });
+      await notifyUser(tx, {
+        userId: organizer.userId,
+        category: 'ORGANIZER',
+        title: 'Pengajuan partner ditolak',
+        message: `Pengajuan ${organizer.organizationName} ditolak. Kamu dapat mengajukan kembali setelah ${blockedFormatted}.`,
+        href: '/organizer/apply',
+      });
+      const queued = await enqueueEmail(
+        {
+          to: organizer.user.email,
+          subject: 'Pengajuan Event Organizer Gofest Ditolak',
+          template: 'ORGANIZER_APPLICATION_REJECTED',
+          payload: {
+            name: organizer.user.name,
+            organizationName: organizer.organizationName,
+            reason: input.note ?? 'Pengajuan belum memenuhi kriteria verifikasi partner Gofest.',
+            reapplyBlockedUntilIso: reapplyBlockedUntil!.toISOString(),
+            reapplyBlockedUntilFormatted: blockedFormatted,
+            banMonths: ORGANIZER_REJECTION_BAN_MONTHS,
+          },
+        },
+        tx,
+      );
+      queuedEmailId = queued.id;
+    }
+
+    if (input.status === 'SUSPENDED') {
       await tx.refreshSession.updateMany({
         where: { userId: organizer.userId, revokedAt: null },
-        data: { revokedAt: new Date() },
+        data: { revokedAt: now },
+      });
+      await notifyUser(tx, {
+        userId: organizer.userId,
+        category: 'ORGANIZER',
+        title: 'Profil organizer ditangguhkan',
+        message: input.note ?? `Profil ${organizer.organizationName} ditangguhkan oleh admin.`,
+        href: '/organizer/apply',
       });
     }
+
     await writeAudit(
       {
         actorUserId: adminId,
         action: 'ORGANIZER_REVIEWED',
         resourceType: 'ORGANIZER',
         resourceId: organizerId,
-        metadata: { from: organizer.status, to: input.status, note: input.note ?? null },
+        metadata: {
+          from: organizer.status,
+          to: input.status,
+          note: input.note ?? null,
+          reapplyBlockedUntil: reapplyBlockedUntil?.toISOString() ?? null,
+        },
         req,
       },
       tx,
     );
     await tx.notification.updateMany({
       where: { category: 'ORGANIZER', readAt: null },
-      data: { readAt: new Date() },
+      data: { readAt: now },
     });
   });
 
-  return getAdminOrganizer(organizerId);
+  const emailDelivery = queuedEmailId ? await deliverEmailNow(queuedEmailId) : null;
+  const updated = await getAdminOrganizer(organizerId);
+  return { organizer: updated, emailDelivery };
 }
 
 export async function listAdminEvents(query: EventManageQuery) {

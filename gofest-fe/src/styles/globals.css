@@ -188,30 +188,27 @@
   .carousel-stage {
     --hero-width: min(90%, 1280px);
     --hero-inset: calc((100% - var(--hero-width)) / 2);
+    --hero-gap: clamp(6px, 1vw, 16px);
     @apply relative isolate mx-auto max-w-[1472px] overflow-clip;
     touch-action: pan-y;
   }
   .hero-frame {
-    @apply relative isolate mx-auto overflow-clip rounded-xl bg-blue-950 sm:rounded-2xl;
+    @apply relative mx-auto rounded-xl sm:rounded-2xl;
     width: var(--hero-width, min(90%, 1280px));
     aspect-ratio: 16 / 5;
   }
-  .hero-preview {
-    @apply pointer-events-none absolute inset-y-[7%] overflow-hidden rounded-xl bg-blue-950 opacity-75 sm:rounded-2xl;
-    width: var(--hero-width);
-  }
-  .hero-preview-left {
-    right: calc(100% - var(--hero-inset) - 1rem);
-  }
-  .hero-preview-right {
-    left: calc(100% - var(--hero-inset) - 1rem);
+  .hero-track {
+    @apply absolute inset-y-0 left-0;
+    width: calc(100% + var(--hero-gap));
   }
   .hero-slide {
-    @apply absolute inset-0 overflow-hidden bg-blue-950;
+    @apply absolute inset-y-0 overflow-hidden bg-blue-950;
+    width: calc(100% - var(--hero-gap));
+    clip-path: inset(0 0 round clamp(12px, 2vw, 16px));
   }
-  .hero-slide-outgoing {
-    pointer-events: none;
-    visibility: hidden;
+  .hero-preview {
+    @apply pointer-events-none opacity-75;
+    clip-path: inset(7% 0 round clamp(12px, 2vw, 16px));
   }
   .hero-banner-link {
     @apply absolute inset-0 block;
@@ -223,16 +220,25 @@
     @apply absolute inset-0 h-full w-full object-cover;
   }
   .hero-event-art {
-    @apply absolute inset-y-0 right-0 w-[62%];
+    @apply absolute inset-0;
+  }
+  .hero-event-art .hero-image {
+    @apply left-auto w-[62%] origin-right;
+  }
+  .hero-slide-current ~ .hero-preview .hero-event-art .hero-image {
+    transform: scale(calc(100 / 62));
   }
   .hero-event-art::after {
     @apply absolute inset-0 content-[''];
     background: linear-gradient(
       90deg,
-      theme('colors.blue.950'),
-      theme('colors.blue.950 / 80%') 27%,
-      transparent 60%
+      theme('colors.blue.950') 38.2%,
+      theme('colors.blue.950 / 80%') 55%,
+      transparent 75%
     );
+  }
+  .hero-slide-current ~ .hero-preview .hero-event-art::after {
+    opacity: 0;
   }
   .hero-event-copy {
     @apply relative flex h-full w-[58%] flex-col justify-center gap-2 pl-10 pr-2 text-white sm:w-[49%] sm:pl-16 lg:pl-20;
@@ -800,22 +806,6 @@
     transform: translateY(0);
   }
 }
-@keyframes banner-in {
-  from {
-    transform: translateX(calc(var(--slide-direction) * 100%));
-  }
-  to {
-    transform: translateX(0);
-  }
-}
-@keyframes banner-out {
-  from {
-    transform: translateX(0);
-  }
-  to {
-    transform: translateX(calc(var(--slide-direction) * -100%));
-  }
-}
 @keyframes menu-enter {
   from {
     transform: translateY(-5px);
@@ -853,12 +843,26 @@
   .route-content {
     animation: page-enter 240ms ease-out;
   }
-  .hero-slide-incoming {
-    animation: banner-in 720ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+  .carousel-stage {
+    --slide-motion: 500ms cubic-bezier(0.32, 0, 0.18, 1);
   }
-  .hero-slide-outgoing {
-    visibility: visible;
-    animation: banner-out 720ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+  .hero-track {
+    transition: transform var(--slide-motion);
+  }
+  .hero-event-art .hero-image {
+    transition: transform 120ms ease-in;
+  }
+  .hero-event-art::after {
+    transition: opacity 90ms ease-out;
+  }
+  .hero-slide-current ~ .hero-preview .hero-event-art .hero-image,
+  .hero-slide-current ~ .hero-preview .hero-event-art::after {
+    transition-delay: 380ms;
+  }
+  .hero-slide {
+    transition:
+      clip-path var(--slide-motion),
+      opacity var(--slide-motion);
   }
   .event-grid > * {
     animation: card-enter 360ms both;

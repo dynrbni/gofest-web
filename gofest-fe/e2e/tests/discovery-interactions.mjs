@@ -84,7 +84,7 @@ try {
   assert.equal(evaluate('document.documentElement.lang'), 'id');
   open('/');
   browser('wait', '#heading-cities');
-  evaluate('document.getElementById("heading-cities").scrollIntoView()');
+  evaluate('document.getElementById("heading-cities").scrollIntoView({behavior: "instant"})');
   browser('wait', '.city-destination');
   assert.equal(evaluate('document.querySelectorAll(".city-destination").length'), 5);
   browser('wait', '#upcoming-events-heading');
@@ -109,12 +109,51 @@ try {
   const secondLabel = evaluate('document.querySelectorAll(".carousel-dot")[1].ariaLabel');
   click(firstLabel);
   wait(`document.querySelector('.carousel-dot').getAttribute('aria-pressed') === 'true'`);
+  const movement = evaluate(`(async () => {
+    const frame = document.querySelector('.hero-frame');
+    const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
+    const animations = () => frame.getAnimations({ subtree: true });
+    animations().forEach(animation => animation.finish());
+    await nextFrame();
+    const center = frame.querySelector('.hero-slide-current');
+    const cards = [center.previousElementSibling, center, center.nextElementSibling];
+    const initial = cards.map(card => card.getBoundingClientRect().left);
+    document.querySelector('.carousel-arrow-right').click();
+    await nextFrame();
+    animations().forEach(animation => {
+      animation.pause();
+      animation.currentTime = animation.effect.getTiming().duration / 2;
+    });
+    const mid = cards.map(card => card.getBoundingClientRect());
+    const distance = initial[1] - mid[1].left;
+    const together = cards.every((card, i) =>
+      card.isConnected && Math.abs(initial[i] - mid[i].left - distance) < 1
+    );
+    const separated = mid[0].right < mid[1].left && mid[1].right < mid[2].left;
+    const promoted = cards[2] === frame.querySelector('.hero-slide-current');
+    document.querySelector('.carousel-arrow-left').click();
+    await nextFrame();
+    const jump = Math.abs(center.getBoundingClientRect().left - mid[1].left);
+    animations().forEach(animation => animation.finish());
+    return {
+      moving: distance > 0 && distance < frame.clientWidth,
+      together, separated, promoted,
+      continuous: center.isConnected && jump < frame.clientWidth * 0.1,
+    };
+  })()`);
+  assert.ok(movement.together && movement.separated, 'All three banners move together with a gap');
+  assert.ok(movement.promoted, 'The right preview becomes the active banner');
+  assert.ok(
+    movement.moving && movement.continuous,
+    'Reversing mid-slide preserves banner position',
+  );
   click(nextLabel);
   wait(`document.querySelectorAll('.carousel-dot')[1].getAttribute('aria-pressed') === 'true'`);
   click(prevLabel);
   wait(`document.querySelector('.carousel-dot').getAttribute('aria-pressed') === 'true'`);
   click(secondLabel);
   wait(`document.querySelectorAll('.carousel-dot')[1].getAttribute('aria-pressed') === 'true'`);
+  wait('document.querySelectorAll(".hero-slide").length === 3');
   assert.equal(
     evaluate('document.querySelectorAll(".hero-preview[aria-hidden=true]").length'),
     2,

@@ -22,8 +22,7 @@ import {
 } from '../../lib/tokens';
 import type { AuthUser, UserRole } from '@gofest/shared';
 import { writeAudit } from '../../lib/audit';
-import { enqueueEmail, processEmailQueue } from '../notifications/email.service';
-import { logger } from '../../lib/logger';
+import { enqueueEmail, triggerEmailQueueFlush } from '../notifications/email.service';
 import { env } from '../../config/env';
 
 interface SessionResult {
@@ -49,7 +48,7 @@ function toAuthUser(user: {
   phone: string | null;
   avatarKey: string | null;
   role: UserRole;
-  organizerProfile: { slug: string; status: string } | null;
+  organizerProfile: { slug: string; status: string; reapplyBlockedUntil?: Date | null } | null;
   staffAssignments?: { id: string }[];
 }): AuthUser {
   const roles: string[] = ['USER'];
@@ -67,6 +66,10 @@ function toAuthUser(user: {
     roles,
     organizerStatus: user.organizerProfile?.status ?? null,
     organizerSlug: user.organizerProfile?.slug ?? null,
+    organizerReapplyBlockedUntil:
+      user.organizerProfile?.status === 'REJECTED' && user.organizerProfile.reapplyBlockedUntil
+        ? user.organizerProfile.reapplyBlockedUntil.toISOString()
+        : null,
   };
 }
 
@@ -544,14 +547,7 @@ export async function requestPasswordReset(email: string): Promise<void> {
       expiresMinutes: 30,
     },
   });
-  if (env.NODE_ENV !== 'test') {
-    void processEmailQueue(5).catch((err) => {
-      logger.warn(
-        { err },
-        'Pengiriman langsung antrean email reset password gagal; akan dicoba ulang oleh worker',
-      );
-    });
-  }
+  triggerEmailQueueFlush(5, 'password_reset');
 }
 
 export async function resetPassword(token: string, password: string): Promise<void> {

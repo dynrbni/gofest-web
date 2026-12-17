@@ -78,6 +78,22 @@ export const slugSchema = z
   .max(120)
   .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Slug hanya boleh huruf kecil, angka, dan tanda hubung');
 
+export const organizerUsernameSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .transform((value) => value.replace(/^@+/, ''))
+  .pipe(
+    z
+      .string()
+      .min(3, 'Username organizer minimal 3 karakter')
+      .max(120, 'Username organizer maksimal 120 karakter')
+      .regex(
+        /^[a-z0-9]+(?:[-_][a-z0-9]+)*$/,
+        'Username organizer hanya boleh huruf kecil, angka, underscore (_), atau tanda hubung (-)',
+      ),
+  );
+
 export const paginationSchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(MAX_PAGE_SIZE).default(DEFAULT_PAGE_SIZE),
@@ -144,7 +160,7 @@ export const updateProfileSchema = z.object({
 
 export const organizerApplicationSchema = z.object({
   organizationName: z.string().trim().min(2).max(120),
-  slug: slugSchema,
+  slug: organizerUsernameSchema,
   description: z.string().trim().max(3000).optional(),
 });
 

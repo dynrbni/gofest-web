@@ -6,7 +6,7 @@ import { prisma } from '../../lib/prisma';
 import { writeAudit } from '../../lib/audit';
 import { ConflictError, ForbiddenError, NotFoundError } from '../../lib/errors';
 import { assertOwnedImage } from '../uploads/upload.service';
-import { enqueueEmail } from '../notifications/email.service';
+import { enqueueEmail, triggerEmailQueueFlush } from '../notifications/email.service';
 import { notifyAdmins } from '../notifications/inbox.service';
 import { citySchema } from '../cms/cms.schemas';
 import { getPlatformSettings } from '../settings/settings.service';
@@ -685,6 +685,8 @@ async function cancelEventInternal(
       tx,
     );
   });
+
+  triggerEmailQueueFlush(20, 'event_cancelled');
 
   return { cancelled: true, refundPendingOrders: true };
 }

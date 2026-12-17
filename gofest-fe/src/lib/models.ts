@@ -132,10 +132,27 @@ export interface OrganizerProfile {
   logoKey: string | null;
   status: OrganizerStatus;
   reviewNote?: string | null;
+  reviewedAt?: string | null;
+  reapplyBlockedUntil?: string | null;
   createdAt: string;
+  updatedAt?: string;
   _count?: { events: number };
-  user?: { id: string; name: string; email: string; phone: string | null; status: UserStatus };
+  user?: {
+    id: string;
+    name: string;
+    email: string;
+    phone: string | null;
+    role?: 'USER' | 'ADMIN' | 'SUPERADMIN' | 'CREATOR';
+    status: UserStatus;
+  };
   events?: Array<Omit<EventSummary, 'organizer'>>;
+}
+
+export interface EmailDeliveryStatus {
+  status: 'SENT' | 'PENDING' | 'FAILED';
+  error: string | null;
+  errorCode?: string | null;
+  provider: 'console' | 'smtp';
 }
 
 export interface Coupon {
@@ -426,7 +443,14 @@ export interface AdminUserOrder {
 }
 
 export interface AdminOrganizer extends Omit<OrganizerProfile, 'events'> {
-  user: { id: string; name: string; email: string; phone: string | null; status: UserStatus };
+  user: {
+    id: string;
+    name: string;
+    email: string;
+    phone: string | null;
+    role?: 'USER' | 'ADMIN' | 'SUPERADMIN' | 'CREATOR';
+    status: UserStatus;
+  };
   events?: Array<{
     id: string;
     title: string;

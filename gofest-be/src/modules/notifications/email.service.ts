@@ -70,6 +70,13 @@ export interface ProcessEmailQueueOptions {
   maxAttempts?: number;
 }
 
+export interface EmailDeliveryResult {
+  status: 'SENT' | 'PENDING' | 'FAILED';
+  error: string | null;
+  errorCode: SmtpErrorCode | null;
+  provider: 'console' | 'smtp';
+}
+
 export class SmtpDeliveryError extends Error {
   readonly code: SmtpErrorCode;
   readonly retryable: boolean;
@@ -397,14 +404,43 @@ async function deliver(
   }
 
   const mailTransport = options.transport ?? getTransporter();
+  const devOverrideTo =
+    !options.transport &&
+    env.isDevelopment &&
+    env.EMAIL_DEV_OVERRIDE_TO &&
+    env.EMAIL_DEV_OVERRIDE_TO.toLowerCase() !== input.to.toLowerCase()
+      ? env.EMAIL_DEV_OVERRIDE_TO
+      : null;
+
+  const actualTo = devOverrideTo ?? input.to;
+  const actualSubject = devOverrideTo ? `[DEV -> ${input.to}] ${input.subject}` : input.subject;
+  const actualHtml = devOverrideTo
+    ? `<div style="background:#FFFBEB;border-bottom:1px solid #FDE68A;padding:10px 16px;font-family:sans-serif;font-size:12px;color:#92400E;">Mode development: email ini dialihkan dari <strong>${input.to}</strong> ke <strong>${devOverrideTo}</strong> melalui EMAIL_DEV_OVERRIDE_TO.</div>${input.html}`
+    : input.html;
+  const actualText = devOverrideTo
+    ? `[DEV MODE: dialihkan dari ${input.to} ke ${devOverrideTo}]\n\n${input.text}`
+    : input.text;
+
   const info = await mailTransport.sendMail({
     from: env.EMAIL_FROM,
-    to: input.to,
-    subject: input.subject,
-    html: input.html,
-    text: input.text,
+    to: actualTo,
+    subject: actualSubject,
+    html: actualHtml,
+    text: actualText,
     attachments: input.attachment ? [input.attachment] : undefined,
   });
+
+  if (devOverrideTo) {
+    logger.info(
+      {
+        stage: 'smtp_dev_redirected',
+        originalTo: input.to,
+        redirectedTo: devOverrideTo,
+        template: input.template,
+      },
+      'Email development dialihkan melalui EMAIL_DEV_OVERRIDE_TO',
+    );
+  }
 
   const rejectedCount = Array.isArray(info.rejected) ? info.rejected.length : 0;
   const acceptedCount = Array.isArray(info.accepted) ? info.accepted.length : 1;
@@ -462,6 +498,279 @@ async function checkRegistrationOtpValidity(
 
 const inFlightEmailIds = new Set<string>();
 
+interface QueuedEmailRecord {
+  id: string;
+  to: string;
+  subject: string;
+  template: EmailTemplate;
+  payload: PrismaNamespace.JsonValue;
+  attempts: number;
+  updatedAt: Date;
+}
+
+async function processSingleEmailRecord(
+  candidate: QueuedEmailRecord,
+  opts: {
+    now: Date;
+    provider: 'console' | 'smtp';
+    transport?: MailTransportLike;
+    baseRetryDelayMs: number;
+    maxAttempts: number;
+  },
+): Promise<{
+  claimed: boolean;
+  status: 'SENT' | 'PENDING' | 'FAILED';
+  error: string | null;
+  errorCode: SmtpErrorCode | null;
+  provider: 'console' | 'smtp';
+}> {
+  if (inFlightEmailIds.has(candidate.id)) {
+    return {
+      claimed: false,
+      status: 'PENDING',
+      error: null,
+      errorCode: null,
+      provider: opts.provider,
+    };
+  }
+  inFlightEmailIds.add(candidate.id);
+
+  try {
+    const claimAttempt = candidate.attempts + 1;
+    const claimed = await prisma.emailNotification.updateMany({
+      where: {
+        id: candidate.id,
+        status: 'PENDING',
+        attempts: candidate.attempts,
+      },
+      data: {
+        attempts: claimAttempt,
+        provider: opts.provider,
+        updatedAt: opts.now,
+      },
+    });
+    if (claimed.count === 0) {
+      return {
+        claimed: false,
+        status: 'PENDING',
+        error: null,
+        errorCode: null,
+        provider: opts.provider,
+      };
+    }
+
+    const payload = (candidate.payload ?? {}) as Record<string, unknown>;
+
+    if (candidate.template === 'REGISTRATION_OTP') {
+      const otpStatus = await checkRegistrationOtpValidity(candidate.to, payload, opts.now);
+      if (!otpStatus.valid) {
+        await prisma.emailNotification.update({
+          where: { id: candidate.id },
+          data: {
+            status: 'FAILED',
+            attempts: candidate.attempts,
+            error: otpStatus.reason,
+            updatedAt: opts.now,
+          },
+        });
+        logger.info(
+          {
+            stage: 'skipped_stale_otp',
+            emailId: candidate.id,
+            template: candidate.template,
+            to: candidate.to,
+            reason: otpStatus.reason,
+          },
+          'OTP kedaluwarsa atau digantikan; pengiriman dibatalkan',
+        );
+        return {
+          claimed: true,
+          status: 'FAILED',
+          error: otpStatus.reason,
+          errorCode: null,
+          provider: opts.provider,
+        };
+      }
+    }
+
+    const rendered = renderEmail(candidate.template, payload);
+    const orderCode = payload.orderCode;
+    const ticketPdf =
+      candidate.template === 'PAYMENT_SUCCESS' && typeof orderCode === 'string'
+        ? await createOrderTicketPdf(orderCode, candidate.to)
+        : null;
+
+    const delivery = await deliver(
+      {
+        to: candidate.to,
+        subject: candidate.subject,
+        template: candidate.template,
+        html: rendered.html,
+        text: rendered.text,
+        attachment: ticketPdf
+          ? { filename: `Gofest-${orderCode}.pdf`, content: ticketPdf }
+          : undefined,
+      },
+      { provider: opts.provider, transport: opts.transport },
+    );
+
+    await prisma.emailNotification.update({
+      where: { id: candidate.id },
+      data: {
+        status: 'SENT',
+        provider: opts.provider,
+        sentAt: opts.now,
+        error: null,
+        updatedAt: opts.now,
+      },
+    });
+
+    logger.info(
+      {
+        stage: opts.provider === 'smtp' ? 'smtp_accepted' : 'console_delivered',
+        emailId: candidate.id,
+        template: candidate.template,
+        to: candidate.to,
+        provider: opts.provider,
+        messageId: delivery.messageId,
+        attempts: claimAttempt,
+      },
+      opts.provider === 'smtp'
+        ? 'Email diterima oleh server SMTP'
+        : 'Email diproses oleh console provider',
+    );
+    return {
+      claimed: true,
+      status: 'SENT',
+      error: null,
+      errorCode: null,
+      provider: opts.provider,
+    };
+  } catch (error) {
+    const classified = classifySmtpError(error);
+    const currentAttempt = candidate.attempts + 1;
+    const shouldFailPermanently = !classified.retryable || currentAttempt >= opts.maxAttempts;
+    const nextRetryDelayMs = shouldFailPermanently
+      ? 0
+      : getRetryDelayMs(currentAttempt, opts.baseRetryDelayMs);
+    const storedError = `[${classified.code}] ${classified.safeMessage}`.slice(0, 1000);
+
+    await prisma.emailNotification.update({
+      where: { id: candidate.id },
+      data: {
+        status: shouldFailPermanently ? 'FAILED' : 'PENDING',
+        provider: opts.provider,
+        error: storedError,
+        updatedAt: opts.now,
+      },
+    });
+
+    logger.error(
+      {
+        stage: shouldFailPermanently ? 'delivery_failed' : 'retry_scheduled',
+        emailId: candidate.id,
+        template: candidate.template,
+        to: candidate.to,
+        provider: opts.provider,
+        errorCode: classified.code,
+        responseCode: classified.responseCode,
+        retryable: classified.retryable,
+        attempts: currentAttempt,
+        nextRetryInMs: nextRetryDelayMs || undefined,
+        message: classified.safeMessage,
+      },
+      shouldFailPermanently
+        ? 'Pengiriman email gagal permanen'
+        : 'Pengiriman email gagal sementara; dijadwalkan ulang dengan exponential backoff',
+    );
+    return {
+      claimed: true,
+      status: shouldFailPermanently ? 'FAILED' : 'PENDING',
+      error: classified.safeMessage,
+      errorCode: classified.code,
+      provider: opts.provider,
+    };
+  } finally {
+    inFlightEmailIds.delete(candidate.id);
+  }
+}
+
+export async function deliverEmailNow(
+  emailId: string,
+  opts: Omit<ProcessEmailQueueOptions, 'limit'> = {},
+): Promise<EmailDeliveryResult> {
+  const provider = opts.provider ?? env.EMAIL_PROVIDER;
+  if (env.isTest && !opts.transport && !opts.provider) {
+    return { status: 'PENDING', error: null, errorCode: null, provider };
+  }
+
+  const record = await prisma.emailNotification.findUnique({ where: { id: emailId } });
+  if (!record) {
+    return { status: 'FAILED', error: 'Catatan email tidak ditemukan', errorCode: null, provider };
+  }
+  if (record.status === 'SENT') {
+    return {
+      status: 'SENT',
+      error: null,
+      errorCode: null,
+      provider: (record.provider === 'smtp' ? 'smtp' : provider) as 'console' | 'smtp',
+    };
+  }
+  if (record.status === 'FAILED') {
+    return {
+      status: 'FAILED',
+      error: record.error,
+      errorCode: null,
+      provider: (record.provider === 'smtp' ? 'smtp' : provider) as 'console' | 'smtp',
+    };
+  }
+
+  const outcome = await processSingleEmailRecord(record, {
+    now: opts.now ?? new Date(),
+    provider,
+    transport: opts.transport,
+    baseRetryDelayMs: opts.baseRetryDelayMs ?? BASE_RETRY_DELAY_MS,
+    maxAttempts: opts.maxAttempts ?? MAX_EMAIL_ATTEMPTS,
+  });
+
+  if (!outcome.claimed) {
+    const latest = await prisma.emailNotification.findUnique({ where: { id: emailId } });
+    if (latest) {
+      return {
+        status: latest.status,
+        error: latest.error,
+        errorCode: null,
+        provider: (latest.provider === 'smtp' ? 'smtp' : provider) as 'console' | 'smtp',
+      };
+    }
+  }
+
+  return {
+    status: outcome.status,
+    error: outcome.error,
+    errorCode: outcome.errorCode,
+    provider: outcome.provider,
+  };
+}
+
+let activeFlushPromise: Promise<number> | null = null;
+
+export function triggerEmailQueueFlush(limit = 5, context = 'transactional'): void {
+  if (env.isTest) return;
+  if (activeFlushPromise) return;
+  activeFlushPromise = processEmailQueue(limit)
+    .catch((err) => {
+      logger.warn(
+        { err, context },
+        'Pengiriman langsung antrean email gagal; akan dicoba ulang oleh worker',
+      );
+      return 0;
+    })
+    .finally(() => {
+      activeFlushPromise = null;
+    });
+}
+
 export async function processEmailQueue(
   limitOrOptions: number | ProcessEmailQueueOptions = 20,
 ): Promise<number> {
@@ -486,142 +795,15 @@ export async function processEmailQueue(
 
   let processed = 0;
   for (const candidate of due) {
-    if (inFlightEmailIds.has(candidate.id)) continue;
-    inFlightEmailIds.add(candidate.id);
-
-    try {
-      const claimAttempt = candidate.attempts + 1;
-      const claimed = await prisma.emailNotification.updateMany({
-        where: {
-          id: candidate.id,
-          status: 'PENDING',
-          attempts: candidate.attempts,
-        },
-        data: {
-          attempts: claimAttempt,
-          provider,
-          updatedAt: now,
-        },
-      });
-      if (claimed.count === 0) {
-        continue;
-      }
-
-      const payload = (candidate.payload ?? {}) as Record<string, unknown>;
-
-      if (candidate.template === 'REGISTRATION_OTP') {
-        const otpStatus = await checkRegistrationOtpValidity(candidate.to, payload, now);
-        if (!otpStatus.valid) {
-          await prisma.emailNotification.update({
-            where: { id: candidate.id },
-            data: {
-              status: 'FAILED',
-              attempts: candidate.attempts,
-              error: otpStatus.reason,
-              updatedAt: now,
-            },
-          });
-          logger.info(
-            {
-              stage: 'skipped_stale_otp',
-              emailId: candidate.id,
-              template: candidate.template,
-              to: candidate.to,
-              reason: otpStatus.reason,
-            },
-            'OTP kedaluwarsa atau digantikan; pengiriman dibatalkan',
-          );
-          processed += 1;
-          continue;
-        }
-      }
-
-      const rendered = renderEmail(candidate.template, payload);
-      const orderCode = payload.orderCode;
-      const ticketPdf =
-        candidate.template === 'PAYMENT_SUCCESS' && typeof orderCode === 'string'
-          ? await createOrderTicketPdf(orderCode, candidate.to)
-          : null;
-
-      const delivery = await deliver(
-        {
-          to: candidate.to,
-          subject: candidate.subject,
-          template: candidate.template,
-          html: rendered.html,
-          text: rendered.text,
-          attachment: ticketPdf
-            ? { filename: `Gofest-${orderCode}.pdf`, content: ticketPdf }
-            : undefined,
-        },
-        { provider, transport: opts.transport },
-      );
-
-      await prisma.emailNotification.update({
-        where: { id: candidate.id },
-        data: {
-          status: 'SENT',
-          provider,
-          sentAt: now,
-          error: null,
-          updatedAt: now,
-        },
-      });
-
-      logger.info(
-        {
-          stage: provider === 'smtp' ? 'smtp_accepted' : 'console_delivered',
-          emailId: candidate.id,
-          template: candidate.template,
-          to: candidate.to,
-          provider,
-          messageId: delivery.messageId,
-          attempts: claimAttempt,
-        },
-        provider === 'smtp'
-          ? 'Email diterima oleh server SMTP'
-          : 'Email diproses oleh console provider',
-      );
+    const outcome = await processSingleEmailRecord(candidate, {
+      now,
+      provider,
+      transport: opts.transport,
+      baseRetryDelayMs,
+      maxAttempts,
+    });
+    if (outcome.claimed) {
       processed += 1;
-    } catch (error) {
-      const classified = classifySmtpError(error);
-      const currentAttempt = candidate.attempts + 1;
-      const shouldFailPermanently = !classified.retryable || currentAttempt >= maxAttempts;
-      const nextRetryDelayMs = shouldFailPermanently
-        ? 0
-        : getRetryDelayMs(currentAttempt, baseRetryDelayMs);
-
-      await prisma.emailNotification.update({
-        where: { id: candidate.id },
-        data: {
-          status: shouldFailPermanently ? 'FAILED' : 'PENDING',
-          provider,
-          error: `[${classified.code}] ${classified.safeMessage}`.slice(0, 1000),
-          updatedAt: now,
-        },
-      });
-
-      logger.error(
-        {
-          stage: shouldFailPermanently ? 'delivery_failed' : 'retry_scheduled',
-          emailId: candidate.id,
-          template: candidate.template,
-          to: candidate.to,
-          provider,
-          errorCode: classified.code,
-          responseCode: classified.responseCode,
-          retryable: classified.retryable,
-          attempts: currentAttempt,
-          nextRetryInMs: nextRetryDelayMs || undefined,
-          message: classified.safeMessage,
-        },
-        shouldFailPermanently
-          ? 'Pengiriman email gagal permanen'
-          : 'Pengiriman email gagal sementara; dijadwalkan ulang dengan exponential backoff',
-      );
-      processed += 1;
-    } finally {
-      inFlightEmailIds.delete(candidate.id);
     }
   }
   return processed;

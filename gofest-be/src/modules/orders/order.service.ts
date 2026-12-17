@@ -25,7 +25,7 @@ import { hmacSha256, humanCode, randomToken, safeCompare, sha256 } from '../../l
 import { logger } from '../../lib/logger';
 import { writeAudit } from '../../lib/audit';
 import { removePrivateObject, storePrivateFile } from '../../lib/storage';
-import { enqueueEmail } from '../notifications/email.service';
+import { enqueueEmail, triggerEmailQueueFlush } from '../notifications/email.service';
 import { notifyAdmins, notifyUser } from '../notifications/inbox.service';
 import { getPlatformSettings } from '../settings/settings.service';
 import { getPaymentProvider } from '../payments/provider';
@@ -741,6 +741,8 @@ export async function createOrder(input: CreateOrderInput, req: Request) {
     (await prisma.order.findUniqueOrThrow({ where: { id: createdId } })).orderCode,
   );
 
+  triggerEmailQueueFlush(5, 'order_created');
+
   if (order.total === 0 && order.status === 'PENDING_PAYMENT') {
     try {
       await fulfillOrder(createdId, {
@@ -1394,6 +1396,8 @@ export async function fulfillOrder(orderId: string, options: FulfillOptions) {
 
     if (result.alreadyPaid) {
       await Promise.all(qrKeys.map((key) => removePrivateObject(key)));
+    } else {
+      triggerEmailQueueFlush(5, 'order_paid');
     }
     return result;
   } catch (error) {

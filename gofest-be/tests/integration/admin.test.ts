@@ -7,6 +7,11 @@ import { hmacSha256 } from '../../src/lib/crypto';
 import { prisma } from '../../src/lib/prisma';
 import { releaseExpiredOrders } from '../../src/modules/orders/order.service';
 import {
+  processEmailQueue,
+  type MailTransportLike,
+  type SendMailInput,
+} from '../../src/modules/notifications/email.service';
+import {
   checkoutCustomerDetails,
   addTicketType,
   createEvent,
@@ -134,9 +139,10 @@ describe('admin access control', () => {
 });
 
 describe('organizer moderation', () => {
-  it('menyetujui organizer pending dan mencatat audit', async () => {
+  it('menyetujui organizer pending, mengubah role otomatis ke EO, mengirim email, dan mencatat audit', async () => {
     const admin = await setupAdmin();
-    const candidate = await registerAgent(app, uniqueEmail('calon'));
+    const candidateEmail = uniqueEmail('calon-approve');
+    const candidate = await registerAgent(app, candidateEmail);
     const application = await candidate.agent.post('/api/v1/organizer/account/apply').send({
       organizationName: 'Ruang Sunyi',
       slug: `ruang-sunyi-${Date.now()}`,
@@ -144,6 +150,27 @@ describe('organizer moderation', () => {
     });
     expect(application.status).toBe(201);
     const organizerId = application.body.data.organizer.id as string;
+
+    const submittedEmails = await prisma.emailNotification.findMany({
+      where: { to: candidateEmail, template: 'ORGANIZER_APPLICATION_SUBMITTED' },
+    });
+    expect(submittedEmails).toHaveLength(1);
+    expect(submittedEmails[0]!.status).toBe('PENDING');
+
+    const sentMails: SendMailInput[] = [];
+    const mockTransport: MailTransportLike = {
+      async sendMail(mail) {
+        sentMails.push(mail);
+        return { messageId: `<eo-${sentMails.length}@resend.dev>`, accepted: [mail.to], rejected: [] };
+      },
+      async verify() {
+        return true;
+      },
+    };
+    await processEmailQueue({ provider: 'smtp', transport: mockTransport });
+    expect(sentMails.some((m) => m.to === candidateEmail && m.subject.includes('Sudah Dikirim'))).toBe(
+      true,
+    );
 
     const pending = await admin.agent.get('/api/v1/admin/organizers?status=PENDING');
     expect(pending.status).toBe(200);
@@ -158,9 +185,28 @@ describe('organizer moderation', () => {
       .send({ status: 'ACTIVE', note: 'Profil dan deskripsi memadai.' });
     expect(approved.status).toBe(200);
     expect(approved.body.data.organizer.status).toBe('ACTIVE');
+    expect(approved.body.data.organizer.reapplyBlockedUntil).toBeNull();
+
+    const updatedUser = await prisma.user.findUniqueOrThrow({ where: { id: candidate.userId } });
+    expect(updatedUser.role).toBe('CREATOR');
+
+    const meAfterApprove = await candidate.agent.get('/api/v1/auth/me');
+    expect(meAfterApprove.status).toBe(200);
+    expect(meAfterApprove.body.data.user.roles).toEqual(
+      expect.arrayContaining(['USER', 'ORGANIZER', 'CREATOR']),
+    );
+    expect(meAfterApprove.body.data.user.organizerStatus).toBe('ACTIVE');
 
     const afterApprove = await candidate.agent.get('/api/v1/organizer/dashboard');
     expect(afterApprove.status).toBe(200);
+
+    await processEmailQueue({ provider: 'smtp', transport: mockTransport });
+    const approvedMail = sentMails.find(
+      (m) => m.to === candidateEmail && m.subject.includes('Disetujui'),
+    );
+    expect(approvedMail).toBeDefined();
+    expect(approvedMail!.html).toContain('Ruang Sunyi');
+    expect(approvedMail!.html).toContain('/creator/dashboard');
 
     const rejectedWithoutNote = await admin.agent
       .patch(`/api/v1/admin/organizers/${organizerId}/status`)
@@ -171,6 +217,97 @@ describe('organizer moderation', () => {
     expect(audit.status).toBe(200);
     expect(audit.body.data).toHaveLength(1);
     expect(audit.body.data[0].actor.id).toBe(admin.userId);
+  });
+
+  it('menolak organizer oleh superadmin, menjaga role USER, mengirim email penolakan, dan memblokir pengajuan ulang selama 6 bulan', async () => {
+    const superadmin = await setupAdmin();
+    await prisma.user.update({ where: { id: superadmin.userId }, data: { role: 'SUPERADMIN' } });
+
+    const candidateEmail = uniqueEmail('calon-reject');
+    const candidate = await registerAgent(app, candidateEmail);
+    const initialSlug = `panggung-kecil-${Date.now()}`;
+
+    const application = await candidate.agent.post('/api/v1/organizer/account/apply').send({
+      organizationName: 'Panggung Kecil',
+      slug: initialSlug,
+      description: 'Komunitas musik indie lokal.',
+    });
+    expect(application.status).toBe(201);
+    const organizerId = application.body.data.organizer.id as string;
+
+    const rejected = await superadmin.agent
+      .patch(`/api/v1/admin/organizers/${organizerId}/status`)
+      .send({ status: 'REJECTED', note: 'Dokumen legalitas penyelenggara belum lengkap.' });
+    expect(rejected.status).toBe(200);
+    expect(rejected.body.data.organizer.status).toBe('REJECTED');
+    expect(rejected.body.data.organizer.reviewNote).toBe(
+      'Dokumen legalitas penyelenggara belum lengkap.',
+    );
+
+    const blockedUntil = new Date(rejected.body.data.organizer.reapplyBlockedUntil as string);
+    const diffDays = (blockedUntil.getTime() - Date.now()) / (24 * 60 * 60 * 1000);
+    expect(diffDays).toBeGreaterThanOrEqual(175);
+    expect(diffDays).toBeLessThanOrEqual(190);
+
+    // Role tetap USER dan sesi pembeli tetap aktif
+    const userRow = await prisma.user.findUniqueOrThrow({ where: { id: candidate.userId } });
+    expect(userRow.role).toBe('USER');
+
+    const meAfterReject = await candidate.agent.get('/api/v1/auth/me');
+    expect(meAfterReject.status).toBe(200);
+    expect(meAfterReject.body.data.user.roles).toEqual(['USER']);
+    expect(meAfterReject.body.data.user.organizerStatus).toBe('REJECTED');
+    expect(meAfterReject.body.data.user.organizerReapplyBlockedUntil).toBeTruthy();
+
+    // Email penolakan berisi alasan dan masa ban 6 bulan
+    const sentMails: SendMailInput[] = [];
+    const mockTransport: MailTransportLike = {
+      async sendMail(mail) {
+        sentMails.push(mail);
+        return { messageId: `<rej-${sentMails.length}@resend.dev>`, accepted: [mail.to], rejected: [] };
+      },
+      async verify() {
+        return true;
+      },
+    };
+    await processEmailQueue({ provider: 'smtp', transport: mockTransport });
+    const rejectedMail = sentMails.find(
+      (m) => m.to === candidateEmail && m.subject.includes('Ditolak'),
+    );
+    expect(rejectedMail).toBeDefined();
+    expect(rejectedMail!.html).toContain('Dokumen legalitas penyelenggara belum lengkap.');
+    expect(rejectedMail!.html).toContain('6 bulan');
+    expect(rejectedMail!.html).toContain('USER');
+
+    // Mencoba daftar ulang sebelum 6 bulan harus ditolak 403 ORGANIZER_REAPPLY_BANNED
+    const reapplyBlocked = await candidate.agent.post('/api/v1/organizer/account/apply').send({
+      organizationName: 'Panggung Kecil Baru',
+      slug: `panggung-baru-${Date.now()}`,
+      description: 'Coba ajukan lagi segera.',
+    });
+    expect(reapplyBlocked.status).toBe(403);
+    expect(reapplyBlocked.body.error.code).toBe('ORGANIZER_REAPPLY_BANNED');
+
+    // Setelah masa ban 6 bulan berlalu, user dapat mengajukan ulang
+    await prisma.organizerProfile.update({
+      where: { id: organizerId },
+      data: { reapplyBlockedUntil: new Date(Date.now() - 60_000) },
+    });
+
+    const reapplied = await candidate.agent.post('/api/v1/organizer/account/apply').send({
+      organizationName: 'Panggung Kecil Resmi',
+      slug: initialSlug,
+      description: 'Dokumen legalitas sekarang sudah lengkap.',
+    });
+    expect(reapplied.status).toBe(201);
+    expect(reapplied.body.data.organizer.status).toBe('PENDING');
+    expect(reapplied.body.data.organizer.reviewNote).toBeNull();
+    expect(reapplied.body.data.organizer.reapplyBlockedUntil).toBeNull();
+
+    const submittedCount = await prisma.emailNotification.count({
+      where: { to: candidateEmail, template: 'ORGANIZER_APPLICATION_SUBMITTED' },
+    });
+    expect(submittedCount).toBe(2);
   });
 });
 

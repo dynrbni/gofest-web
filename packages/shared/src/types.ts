@@ -35,6 +35,7 @@ export interface AuthUser {
   roles: string[];
   organizerStatus: string | null;
   organizerSlug: string | null;
+  organizerReapplyBlockedUntil?: string | null;
 }
 
 export interface OrganizerSummary {

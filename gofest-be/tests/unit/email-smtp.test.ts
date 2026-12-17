@@ -15,6 +15,7 @@ import {
   renderEmail,
   resolvePublicEmailLogoUrl,
 } from '../../src/modules/notifications/email.templates';
+import { addCalendarMonths } from '../../src/modules/organizers/organizer-ban';
 
 describe('Resend SMTP transport configuration', () => {
   it('builds STARTTLS options for Resend SMTP on port 587', () => {
@@ -289,5 +290,53 @@ describe('email logo resolution and OTP template rendering', () => {
     });
     expect(cancelled.html).toContain('Event dibatalkan');
     expect(cancelled.html).not.toContain('—');
+
+    const submitted = renderEmail('ORGANIZER_APPLICATION_SUBMITTED', {
+      name: 'Rina',
+      organizationName: 'Soundwave <Live>',
+      slug: 'soundwave-live',
+      submittedAtFormatted: '17 Desember 2026',
+      statusUrl: 'https://gofest.id/organizer/apply',
+    });
+    expect(submitted.html).toContain('Pengajuan partner Gofest diterima');
+    expect(submitted.html).toContain('Soundwave &lt;Live&gt;');
+    expect(submitted.html).toContain('Menunggu Review Admin');
+    expect(submitted.html).not.toContain('—');
+    expect(submitted.text).not.toContain('—');
+
+    const approved = renderEmail('ORGANIZER_APPLICATION_APPROVED', {
+      name: 'Rina',
+      organizationName: 'Soundwave Live',
+      note: 'Dokumen lengkap.',
+      dashboardUrl: 'https://gofest.id/creator/dashboard',
+    });
+    expect(approved.html).toContain('Event Organizer (EO)');
+    expect(approved.html).toContain('Dokumen lengkap.');
+    expect(approved.html).toContain('https://gofest.id/creator/dashboard');
+    expect(approved.html).not.toContain('—');
+    expect(approved.text).not.toContain('—');
+
+    const rejected = renderEmail('ORGANIZER_APPLICATION_REJECTED', {
+      name: 'Rina',
+      organizationName: 'Soundwave Live',
+      reason: 'Portofolio acara belum sesuai.',
+      reapplyBlockedUntilFormatted: '17 Juni 2027',
+      banMonths: 6,
+    });
+    expect(rejected.html).toContain('Ditolak');
+    expect(rejected.html).toContain('Portofolio acara belum sesuai.');
+    expect(rejected.html).toContain('17 Juni 2027');
+    expect(rejected.html).toContain('6 bulan');
+    expect(rejected.html).not.toContain('—');
+    expect(rejected.text).not.toContain('—');
+  });
+
+  it('adds 6 calendar months cleanly without overflowing shorter months', () => {
+    const aug31 = new Date('2026-08-31T10:00:00.000Z');
+    const plus6 = addCalendarMonths(aug31, 6);
+    expect(plus6.toISOString()).toBe('2027-02-28T10:00:00.000Z');
+
+    const dec17 = new Date('2026-12-17T03:00:00.000Z');
+    expect(addCalendarMonths(dec17, 6).toISOString()).toBe('2027-06-17T03:00:00.000Z');
   });
 });

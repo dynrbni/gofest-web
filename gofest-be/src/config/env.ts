@@ -15,6 +15,10 @@ const optionalHttpsUrl = z.preprocess(
   (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
   z.string().trim().url().optional(),
 );
+const optionalEmail = z.preprocess(
+  (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+  z.string().trim().email().optional(),
+);
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -53,6 +57,7 @@ const envSchema = z.object({
   EMAIL_PROVIDER: z.enum(['console', 'smtp']).default('console'),
   REGISTRATION_TEST_OTP: booleanString.default('false'),
   EMAIL_FROM: z.string().trim().min(3).default('Gofest <no-reply@gofest.local>'),
+  EMAIL_DEV_OVERRIDE_TO: optionalEmail,
   EMAIL_LOGO_URL: optionalHttpsUrl,
   SMTP_HOST: optionalTrimmedString,
   SMTP_PORT: optionalPort,
@@ -129,6 +134,9 @@ if (raw.NODE_ENV === 'production') {
   }
   if (raw.EMAIL_PROVIDER === 'console') {
     throw new Error('EMAIL_PROVIDER=console tidak boleh dipakai di production');
+  }
+  if (raw.EMAIL_DEV_OVERRIDE_TO) {
+    throw new Error('EMAIL_DEV_OVERRIDE_TO tidak boleh diaktifkan di production');
   }
 }
 

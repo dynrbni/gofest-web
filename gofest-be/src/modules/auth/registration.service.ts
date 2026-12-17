@@ -3,9 +3,13 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
 import { env } from '../../config/env';
 import { randomToken, safeCompare, sha256 } from '../../lib/crypto';
-import { BadRequestError, ConflictError, TooManyRequestsError } from '../../lib/errors';
-import { enqueueEmail, processEmailQueue } from '../notifications/email.service';
-import { logger } from '../../lib/logger';
+import {
+  BadRequestError,
+  ConflictError,
+  ServiceUnavailableError,
+  TooManyRequestsError,
+} from '../../lib/errors';
+import { deliverEmailNow, enqueueEmail } from '../notifications/email.service';
 import { registrationOtpHash } from './registration-otp';
 
 export async function requestRegistrationOtp(email: string) {
@@ -45,7 +49,7 @@ export async function requestRegistrationOtp(email: string) {
         where: { to: email, template: 'REGISTRATION_OTP', status: 'PENDING' },
         data: { status: 'FAILED', error: 'Digantikan oleh kode baru' },
       });
-      await enqueueEmail(
+      const queuedEmail = await enqueueEmail(
         {
           to: email,
           subject: 'Kode verifikasi akun Gofest',
@@ -59,16 +63,36 @@ export async function requestRegistrationOtp(email: string) {
         },
         tx,
       );
-      return { challengeId, expiresAt, resendAt, testMode: env.registrationTestOtp };
+      return {
+        challengeId,
+        expiresAt,
+        resendAt,
+        testMode: env.registrationTestOtp,
+        queuedEmailId: queuedEmail.id,
+      };
     });
 
-    if (env.NODE_ENV !== 'test') {
-      void processEmailQueue(5).catch((err) => {
-        logger.warn({ err }, 'Pengiriman langsung antrean email OTP gagal; akan dicoba ulang oleh worker');
+    const delivery = await deliverEmailNow(result.queuedEmailId);
+    if (
+      delivery.status === 'FAILED' &&
+      (delivery.errorCode === 'SMTP_DOMAIN_ERROR' || delivery.errorCode === 'SMTP_AUTH_FAILED')
+    ) {
+      await prisma.registrationChallenge.updateMany({
+        where: { id: result.challengeId },
+        data: { resendAt: now },
       });
+      throw new ServiceUnavailableError(
+        delivery.error ??
+          'Pengiriman email OTP ditolak oleh layanan email (Resend). Periksa verifikasi domain atau alamat pengirim.',
+      );
     }
 
-    return result;
+    return {
+      challengeId: result.challengeId,
+      expiresAt: result.expiresAt,
+      resendAt: result.resendAt,
+      testMode: result.testMode,
+    };
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
       throw new TooManyRequestsError('Kode sedang dikirim. Tunggu 60 detik sebelum mencoba lagi.');

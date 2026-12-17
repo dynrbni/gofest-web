@@ -102,6 +102,9 @@ enum EmailTemplate {
   EVENT_CANCELLED
   PASSWORD_RESET
   REGISTRATION_OTP
+  ORGANIZER_APPLICATION_SUBMITTED
+  ORGANIZER_APPLICATION_APPROVED
+  ORGANIZER_APPLICATION_REJECTED
 }
 
 enum WebhookStatus {
@@ -174,12 +177,13 @@ model OrganizerProfile {
   websiteUrl       String?
   instagramUrl     String?
   tiktokUrl        String?
-  status           OrganizerStatus @default(PENDING)
-  reviewNote       String?         @db.Text
-  reviewedByUserId String?
-  reviewedAt       DateTime?       @db.Timestamptz(3)
-  createdAt        DateTime        @default(now()) @db.Timestamptz(3)
-  updatedAt        DateTime        @updatedAt @db.Timestamptz(3)
+  status              OrganizerStatus @default(PENDING)
+  reviewNote          String?         @db.Text
+  reviewedByUserId    String?
+  reviewedAt          DateTime?       @db.Timestamptz(3)
+  reapplyBlockedUntil DateTime?       @db.Timestamptz(3)
+  createdAt           DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime        @updatedAt @db.Timestamptz(3)
 
   user           User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   reviewedBy     User?             @relation("OrganizerReviewedBy", fields: [reviewedByUserId], references: [id], onDelete: SetNull)

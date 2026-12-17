@@ -112,8 +112,11 @@ export function PublicLayout({ children }: { children?: ReactNode } = {}) {
   const { t } = useLanguage();
   const { user, logout, isLoading } = useAuth();
 
-  const creatorLink =
-    user && user.roles.includes('ORGANIZER') ? '/organizer/events/new' : '/organizer/apply';
+  const isAdmin = Boolean(user?.roles.some((role) => ['ADMIN', 'SUPERADMIN'].includes(role)));
+  const isOrganizer = Boolean(
+    user?.roles.some((role) => ['ORGANIZER', 'CREATOR'].includes(role)),
+  );
+  const showPartnerLink = !isLoading && !isAdmin && !isOrganizer;
 
   useEffect(() => {
     setMenuOpen(false);
@@ -188,17 +191,29 @@ export function PublicLayout({ children }: { children?: ReactNode } = {}) {
 
           {/* Desktop Navigation Items */}
           <div className="ml-auto hidden shrink-0 items-center gap-3 md:flex lg:gap-5">
-            {!user && !isLoading ? (
+            {showPartnerLink ? (
               <>
                 <Link
-                  to={creatorLink}
-                  className="hidden items-center gap-1.5 whitespace-nowrap text-sm font-medium hover:text-blue-700 lg:flex"
+                  to="/organizer/apply"
+                  className="flex items-center gap-1.5 whitespace-nowrap text-sm font-medium text-slate-700 transition-colors hover:text-[#0052CC]"
                 >
                   <Handshake className="size-4" aria-hidden />
                   {t('Jadi Partner Kami', 'Partner with us')}
                 </Link>
 
-                <span className="hidden h-6 w-px bg-slate-200 lg:block" />
+                <span className="h-6 w-px bg-slate-200" />
+              </>
+            ) : !isLoading && isOrganizer ? (
+              <>
+                <Link
+                  to="/creator/dashboard"
+                  className="flex items-center gap-1.5 whitespace-nowrap text-sm font-medium text-[#0052CC] transition-colors hover:text-[#003D97]"
+                >
+                  <LayoutDashboard className="size-4" aria-hidden />
+                  {t('Dashboard EO', 'EO Dashboard')}
+                </Link>
+
+                <span className="h-6 w-px bg-slate-200" />
               </>
             ) : null}
 
@@ -342,14 +357,23 @@ export function PublicLayout({ children }: { children?: ReactNode } = {}) {
                     {t('Tiket Saya', 'My Tickets')}
                   </Link>
 
-                  {user.roles.includes('ORGANIZER') ? (
+                  {isOrganizer ? (
                     <Link
-                      to="/organizer/dashboard"
+                      to="/creator/dashboard"
                       onClick={() => setMenuOpen(false)}
                       className="flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-blue-700 hover:bg-blue-50"
                     >
                       <LayoutDashboard className="size-4 text-blue-600" aria-hidden />
                       Workspace Organizer
+                    </Link>
+                  ) : showPartnerLink ? (
+                    <Link
+                      to="/organizer/apply"
+                      onClick={() => setMenuOpen(false)}
+                      className="flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-[#0052CC] hover:bg-blue-50"
+                    >
+                      <Handshake className="size-4 text-[#0052CC]" aria-hidden />
+                      {t('Jadi Partner Kami', 'Partner with us')}
                     </Link>
                   ) : null}
 
@@ -372,6 +396,17 @@ export function PublicLayout({ children }: { children?: ReactNode } = {}) {
 
             {/* Navigation Links */}
             <div className="space-y-1">
+              {!user && showPartnerLink ? (
+                <Link
+                  to="/organizer/apply"
+                  onClick={() => setMenuOpen(false)}
+                  className="flex min-h-11 items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium text-[#0052CC] hover:bg-blue-50"
+                >
+                  <Handshake className="size-4" aria-hidden />
+                  {t('Jadi Partner Kami', 'Partner with us')}
+                </Link>
+              ) : null}
+
               <Link
                 to="/events"
                 onClick={() => setMenuOpen(false)}
